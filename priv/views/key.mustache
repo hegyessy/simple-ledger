@@ -1,15 +1,18 @@
-<section class="welcome">
-  <div class="auth">
-    <img class="app-icon" src="/static/wallet.svg" width="96" height="96" alt="">
-    <h1>Save Your Recovery Key</h1>
-    <p class="subtitle">Save this key before continuing. You’ll need it to reset a forgotten password.</p>
-    <div class="group key-box">
-      <code id="key">{{data.key}}</code>
-      <button type="button" id="copy"><svg aria-hidden="true"><use href="/static/icons.svg#copy"/></svg><span>Copy Key</span></button>
+<section class="relative isolate grid min-h-svh place-items-center bg-sky px-6 pt-[max(42px,env(safe-area-inset-top))] pb-[max(76px,11svh)] mobile:px-[22px] short:pt-8 short:pb-[72px]">
+  {{> tide}}
+  <div class="w-full max-w-[396px] min-w-0 text-center">
+    <img class="mx-auto mb-[21px] block drop-shadow-[0_9px_12px_#075ed32e] mobile:size-[86px] short:mb-4 short:size-[74px]" src="/static/wallet.svg" width="96" height="96" alt="">
+    <h1 class="mobile:text-[33px]">Save Your Recovery Key</h1>
+    <p class="mx-auto mt-2 mb-[31px] text-balance leading-[1.4] text-secondary">Save this key before continuing. You’ll need it to reset a forgotten password.</p>
+    <div class="overflow-hidden rounded-[18px] bg-panel shadow-panel px-3 pt-5 pb-3.5">
+      <code class="block text-[clamp(13px,3.35vw,16px)] wrap-anywhere select-all" id="key">{{data.key}}</code>
+      <button type="button" id="copy" class="mt-2.5 p-1.5 text-[15px] [&_svg]:size-[18px]">
+        <svg aria-hidden="true"><use href="/static/icons.svg#copy"/></svg><span>Copy Key</span>
+      </button>
     </div>
     <form method="post" action="/recovery-key">
       <input type="hidden" name="csrf" value="{{state.csrf}}">
-      <button type="submit" class="primary">Continue to Ledger</button>
+      <button type="submit" class="mt-6 flex min-h-[54px] w-full items-center justify-center rounded-2xl font-semibold text-white active:scale-[.99] bg-action shadow-action">Continue to Ledger</button>
     </form>
   </div>
 </section>

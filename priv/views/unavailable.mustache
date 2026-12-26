@@ -1,7 +1,8 @@
-<section class="welcome">
-  <div class="auth">
-    <h1>Storage Unavailable</h1>
-    <p class="subtitle">Check that the local database is ready, then reload your ledger.</p>
-    <a href="/" class="primary">Try Again</a>
+<section class="relative isolate grid min-h-svh place-items-center bg-sky px-6 pt-[max(42px,env(safe-area-inset-top))] pb-[max(76px,11svh)] mobile:px-[22px] short:pt-8 short:pb-[72px]">
+  {{> tide}}
+  <div class="w-full max-w-[396px] min-w-0 text-center">
+    <h1 class="mobile:text-[33px]">Storage Unavailable</h1>
+    <p class="mx-auto mt-2 mb-[31px] text-balance leading-[1.4] text-secondary">Check that the local database is ready, then reload your ledger.</p>
+    <a href="/" class="mt-6 flex min-h-[54px] w-full items-center justify-center rounded-2xl font-semibold text-white active:scale-[.99] bg-action shadow-action">Try Again</a>
   </div>
 </section>

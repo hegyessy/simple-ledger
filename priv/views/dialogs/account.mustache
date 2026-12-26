@@ -1,0 +1,16 @@
+<dialog id="account" aria-label="Account settings">
+  <div>
+    <header class="mb-[22px] flex items-center justify-between gap-2.5">
+      <h2>Account</h2>
+      {{> dialogs/close}}
+    </header>
+    <div class="overflow-hidden rounded-[18px] bg-panel shadow-panel">
+      <div class="flex items-center gap-3 p-[15px]"><span class="relative inline-grid flex-none place-items-center rounded-full after:absolute after:-inset-1.5 size-10 bg-tint text-blue [&_svg]:size-[26px]"><svg aria-hidden="true"><use href="/static/icons.svg#person"/></svg></span><strong class="font-[550] wrap-anywhere">{{data.email}}</strong></div>
+      <button type="button" data-open="password" class="flex w-full justify-between gap-3 border-t border-solid border-line p-[15px]">Change Password <svg class="-ml-1.5 w-[15px] text-placeholder" aria-hidden="true"><use href="/static/icons.svg#right"/></svg></button>
+    </div>
+    <form action="/logout" method="post">
+      <input type="hidden" name="csrf" value="{{state.csrf}}">
+      <button type="submit" class="overflow-hidden rounded-[18px] bg-panel shadow-panel mt-3 flex w-full p-[15px] text-danger">Sign Out</button>
+    </form>
+  </div>
+</dialog>

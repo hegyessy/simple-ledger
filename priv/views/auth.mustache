@@ -1,45 +1,48 @@
-<section class="welcome">
-  <div class="auth">
-    <img class="app-icon" src="/static/wallet.svg" width="96" height="96" alt="">
+<section class="relative isolate grid min-h-svh place-items-center bg-sky px-6 pt-[max(42px,env(safe-area-inset-top))] pb-[max(76px,11svh)] mobile:px-[22px] short:pt-8 short:pb-[72px]">
+  {{> tide}}
+  <div class="w-full max-w-[396px] min-w-0 text-center">
+    <img class="mx-auto mb-[21px] block drop-shadow-[0_9px_12px_#075ed32e] mobile:size-[86px] short:mb-4 short:size-[74px]" src="/static/wallet.svg" width="96" height="96" alt="">
     {{#data.login}}
-      <h1>Simple Ledger</h1>
-      <p class="subtitle">Sign in to your account</p>
+      <h1 class="mobile:text-[33px]">Simple Ledger</h1>
+      <p class="mx-auto mt-2 mb-[31px] text-balance leading-[1.4] text-secondary">Sign in to your account</p>
     {{/data.login}}
     {{#data.register}}
-      <h1>Create Account</h1>
-      <p class="subtitle">Get started with Simple Ledger</p>
+      <h1 class="mobile:text-[33px]">Create Account</h1>
+      <p class="mx-auto mt-2 mb-[31px] text-balance leading-[1.4] text-secondary">Get started with Simple Ledger</p>
     {{/data.register}}
     {{#data.recover}}
-      <h1>Reset Password</h1>
-      <p class="subtitle">Enter your email and recovery key to choose a new password.</p>
+      <h1 class="mobile:text-[33px]">Reset Password</h1>
+      <p class="mx-auto mt-2 mb-[31px] text-balance leading-[1.4] text-secondary">Enter your email and recovery key to choose a new password.</p>
     {{/data.recover}}
-    <form method="post" action="/{{data.action}}" class="auth-form">
+    <form method="post" action="/{{data.action}}">
       <input type="hidden" name="csrf" value="{{state.csrf}}">
-      <div class="group">
-        <label class="input-row">
+      <div class="overflow-hidden rounded-[18px] bg-panel shadow-auth focus-within:ring-3 focus-within:ring-[#1481ff44] [--inset:54px]">
+        <label class="relative flex h-[57px] items-center gap-3.5 px-[18px] text-placeholder row-divider focus-within:[&>svg]:text-blue">
           <svg aria-hidden="true"><use href="/static/icons.svg#mail"/></svg>
           <input placeholder="Email" aria-label="Email" type="email" name="email" value="{{data.email}}"
                  autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required>
         </label>
         {{#data.recover}}
-          <label class="input-row">
+          <label class="relative flex h-[57px] items-center gap-3.5 px-[18px] text-placeholder row-divider focus-within:[&>svg]:text-blue">
             <svg aria-hidden="true"><use href="/static/icons.svg#key"/></svg>
             <input placeholder="Recovery key" aria-label="Recovery key" name="key" autocomplete="off" spellcheck="false" maxlength="64" required>
           </label>
         {{/data.recover}}
-        <div class="input-row">
+        <div class="relative flex h-[57px] items-center gap-3.5 px-[18px] text-placeholder row-divider focus-within:[&>svg]:text-blue">
           <svg aria-hidden="true"><use href="/static/icons.svg#lock"/></svg>
           {{#data.login}}<input placeholder="Password" aria-label="Password" type="password" name="password" autocomplete="current-password" required>{{/data.login}}
           {{^data.login}}<input placeholder="{{#data.recover}}New password{{/data.recover}}{{^data.recover}}Password{{/data.recover}}" aria-label="New password" type="password" name="password" autocomplete="new-password" minlength="8" required>{{/data.login}}
-          <button type="button" class="show-password" aria-label="Show password"><svg aria-hidden="true"><use href="/static/icons.svg#eye"/></svg></button>
+          <button type="button" data-show-password class="-mx-3 size-[46px] text-placeholder" aria-label="Show password">
+            <svg aria-hidden="true"><use href="/static/icons.svg#eye"/></svg>
+          </button>
         </div>
       </div>
-      {{#data.login}}<a class="forgot" href="/recover">Forgot Password?</a>{{/data.login}}
-      {{^data.login}}<p class="hint">Use at least 8 characters.</p>{{/data.login}}
-      {{#data.error}}<p class="error" role="alert">{{data.error}}</p>{{/data.error}}
-      <button class="primary" type="submit">{{#data.login}}Sign In{{/data.login}}{{#data.register}}Create Account{{/data.register}}{{#data.recover}}Reset Password{{/data.recover}}</button>
+      {{#data.login}}<a class="mt-[13px] ml-auto block w-fit px-0.5 text-[15px] font-[500]" href="/recover">Forgot Password?</a>{{/data.login}}
+      {{^data.login}}<p class="mt-[13px] pl-1.5 text-left text-[15px] text-secondary">Use at least 8 characters.</p>{{/data.login}}
+      {{#data.error}}<p class="mt-4 text-[15px] text-danger [&_a]:mt-2 [&_a]:block" role="alert">{{data.error}}</p>{{/data.error}}
+      <button class="mt-6 flex min-h-[54px] w-full items-center justify-center rounded-2xl font-semibold text-white active:scale-[.99] bg-action shadow-action" type="submit">{{#data.login}}Sign In{{/data.login}}{{#data.register}}Create Account{{/data.register}}{{#data.recover}}Reset Password{{/data.recover}}</button>
     </form>
-    <div class="switch">
+    <div class="mt-6 text-[16px] text-secondary mobile:text-[15px] compact:text-[14px] [&_a]:ml-0.5 [&_a]:font-semibold [&_a]:whitespace-nowrap">
       {{#data.login}}Don’t have an account? <a href="/register">Create Account</a>{{/data.login}}
       {{#data.register}}Already have an account? <a href="/login">Sign In</a>{{/data.register}}
       {{#data.recover}}<a href="/login">Back to Sign In</a>{{/data.recover}}

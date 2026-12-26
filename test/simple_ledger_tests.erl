@@ -131,7 +131,7 @@ journey(C) ->
     {Created, C2} = zev_test:submit(C1, zev_test:form(Register, ~"/register"), Login),
     ?assertNotEqual(zev_test:cookies(C1), zev_test:cookies(C2)),
     {KeyPage, C3} = zev_test:follow(C2, Created, 1),
-    {match, [Key]} = re:run(zev_test:body(KeyPage), ~S"<code id=.key.>([^<]+)</code>",
+    {match, [Key]} = re:run(zev_test:body(KeyPage), ~S'<code\b[^>]*\sid="key"[^>]*>([^<]+)</code>',
                             [{capture, [1], binary}]),
     {Continue, C4} = zev_test:submit(C3, zev_test:form(KeyPage, ~"/recovery-key"), #{}),
     {Home, SignedIn} = zev_test:follow(C4, Continue, 1),

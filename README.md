@@ -19,6 +19,12 @@ Start the server and open [Simple Ledger](http://127.0.0.1:8080/). Use the exact
 zev server --port 8080 --no-shell
 ```
 
+## Edit the design
+
+The first build downloads and verifies the standalone Tailwind compiler. With `zev server` running, edit the Tailwind classes in `priv/views/` to preview changes. Start at `home.mustache` for page composition, `ledger/` for sections and rows, and `dialogs/` for modal forms.
+
+Shared colors, gradients, shadows and base styles live in `assets/tailwind.css`. Zev generates `priv/static/built/tailwind.css` automatically.
+
 ## Use the ledger
 
 1. Choose **Create Account**, enter an email and password, and save the recovery key.

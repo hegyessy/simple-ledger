@@ -10,7 +10,7 @@ function hidePassword(button, hide) {
   button.querySelector("use").setAttribute("href", "/static/icons.svg#" + (hide ? "eye" : "hidden"));
 }
 
-for (const button of document.querySelectorAll(".show-password")) {
+for (const button of document.querySelectorAll("[data-show-password]")) {
   button.onclick = () => hidePassword(button, button.previousElementSibling.type !== "password");
 }
 
@@ -25,10 +25,10 @@ $("#copy")?.addEventListener("click", async () => {
   }
 });
 
-if ($(".ledger")) initLedger();
+if ($("[data-main]")) initLedger();
 
 function initLedger() {
-  const ledger = $(".ledger");
+  const ledger = $("[data-main]");
   const main = Number(ledger.dataset.main);
   const editor = $("#category-editor form");
   const transfer = $("#transfer form");
@@ -41,7 +41,7 @@ function initLedger() {
     const sheet = document.getElementById(id);
     const current = $("dialog[open]");
     if (current && id !== "delete-category") current.close();
-    const error = sheet.querySelector(".error");
+    const error = sheet.querySelector("[role=alert]");
     if (error) error.hidden = true;
     sheet.showModal();
     sheet.scrollTop = 0;
@@ -54,7 +54,7 @@ function initLedger() {
 
   function edit(row) {
     const data = row?.dataset;
-    const name = row?.querySelector(".category-name").textContent;
+    const name = row?.querySelector("[data-category-name]").textContent;
     categoryFunds = Number(data?.cents ?? 0);
     editor.action = row ? "/categories/" + data.id : "/categories";
     editor.elements.name.value = name ?? "";
@@ -62,11 +62,11 @@ function initLedger() {
     editor.elements.amount.required = !!row;
     editor.elements.icon.value = data?.icon ?? "cart";
     $("#editor-title").textContent = row ? "Edit Category" : "New Category";
-    editor.querySelector(".primary").textContent = row ? "Save Changes" : "Add Category";
-    editor.querySelector(".danger").hidden = !row;
+    editor.querySelector("button[type=submit]").textContent = row ? "Save Changes" : "Add Category";
+    editor.querySelector("[data-open=delete-category]").hidden = !row;
     if (row) {
       deleting.action = editor.action + "/delete";
-      deleting.querySelector(".confirm").textContent =
+      deleting.querySelector("[data-confirm]").textContent =
         "Deleting “" + name + "” will return " + display(categoryFunds) + " to your main account.";
     }
     previewAllocation();
@@ -110,7 +110,7 @@ function initLedger() {
     if (!button) return;
     if (button.hasAttribute("data-close")) button.closest("dialog").close();
     if (button.hasAttribute("data-new")) edit(null);
-    if (button.matches(".category")) edit(button);
+    if (button.matches("[data-id]")) edit(button);
     if (button.dataset.open) {
       const id = button.dataset.open;
       if (id === "main-balance") $("#main-balance form").reset();
@@ -128,7 +128,7 @@ function initLedger() {
   }
   $("#password").addEventListener("close", () => {
     $("#password form").reset();
-    hidePassword($("#password .show-password"), true);
+    hidePassword($("#password [data-show-password]"), true);
   });
   editor.elements.amount.addEventListener("input", previewAllocation);
   transfer?.addEventListener("input", previewTransfer);
@@ -145,7 +145,7 @@ async function save(event) {
   const button = form.querySelector("button[type=submit]");
   if (button.disabled) return;
   button.disabled = true;
-  const error = form.querySelector(".error");
+  const error = form.querySelector("[role=alert]");
   error.hidden = true;
   const fields = new URLSearchParams(new FormData(form));
   if (fields.has("amount")) {

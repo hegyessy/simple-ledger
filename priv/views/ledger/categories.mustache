@@ -1,0 +1,16 @@
+<section aria-labelledby="category-heading">
+  <div class="flex items-center justify-between gap-2.5 mx-1 mt-[30px] mb-[13px]">
+    <h2 id="category-heading">Categories</h2>
+    <button type="button" class="relative inline-grid flex-none place-items-center rounded-full after:absolute after:-inset-1.5 size-8 bg-blue text-white dark:bg-[#0976ec]" data-new aria-label="Add category">
+      <svg aria-hidden="true"><use href="/static/icons.svg#plus"/></svg>
+    </button>
+  </div>
+  <div class="overflow-hidden rounded-[18px] bg-panel shadow-panel">
+    {{#data.categories}}
+      {{> ledger/category-row}}
+    {{/data.categories}}
+    {{^data.has_categories}}
+      {{> ledger/empty-state}}
+    {{/data.has_categories}}
+  </div>
+</section>

@@ -1,0 +1,20 @@
+<dialog id="main-balance" aria-label="Set main balance">
+  <form method="post" action="/main" data-save>
+    <header class="mb-[22px] flex items-center justify-between gap-2.5">
+      <h2>Set Balance</h2>
+      {{> dialogs/close}}
+    </header>
+    <input type="hidden" name="csrf" value="{{state.csrf}}">
+    <input type="hidden" name="revision" value="{{data.revision}}">
+    <label class="block rounded-[18px] bg-panel px-[18px] py-4 shadow-panel focus-within:ring-3 focus-within:ring-[#1481ff55]">
+      <span class="text-[15px] text-secondary">Main account balance</span>
+      <span class="mt-1 flex gap-1 text-[32px] font-semibold tracking-[-.035em]">
+        <span>$</span>
+        <input class="min-w-0 flex-1 outline-none" name="amount" value="{{data.main_value}}" inputmode="decimal" placeholder="0.00" maxlength="12" autocomplete="off" aria-label="Main account balance" required>
+      </span>
+    </label>
+    <p class="mx-[5px] mt-3 text-[15px] text-secondary wrap-anywhere">This sets the amount available in Main. Your category balances stay the same.</p>
+    <p role="alert" class="mt-4 text-[15px] text-danger [&_a]:mt-2 [&_a]:block" hidden></p>
+    <button class="mt-6 flex min-h-[54px] w-full items-center justify-center rounded-2xl font-semibold text-white active:scale-[.99] bg-action shadow-action" type="submit">Save Balance</button>
+  </form>
+</dialog>

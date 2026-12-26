@@ -13,3 +13,6 @@ erl_crash.dump
 /data/
 /.playwright-cli/
 /output/playwright/
+
+/priv/static/built/tailwind.css
+/_build/tailwind/
