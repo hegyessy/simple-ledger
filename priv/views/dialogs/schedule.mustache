@@ -1,0 +1,29 @@
+<dialog closedby="any" id="sheet" data-sheet="{{data.key}}" aria-label="Recurring schedule">
+  <form method="post" id="schedule-{{data.key}}" data-zev-submit="schedule">
+    {{> dialogs/sheet-header}}
+    <div class="grouped">
+      <label class="cell">Amount<input id="schedule-amount" autofocus required name="amount" value="{{data.rule.value}}" placeholder="0.00" inputmode="decimal" maxlength="12"></label>
+      {{#data.category}}
+        <label class="cell">From
+          <select id="schedule-bank" name="bank_id">
+            {{#data.sources}}<option value="{{id}}" {{#selected}}selected{{/selected}}>{{name}}</option>{{/data.sources}}
+          </select>
+        </label>
+      {{/data.category}}
+      <label class="cell">Repeat
+        <select id="frequency" name="frequency">
+          {{#data.intervals}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{label}}</option>{{/data.intervals}}
+        </select>
+      </label>
+      <label class="cell">{{#data.rule.id}}Next Date{{/data.rule.id}}{{^data.rule.id}}Starts{{/data.rule.id}}<input id="due" required type="date" name="due" min="{{data.today}}" value="{{data.rule.date}}"></label>
+    </div>
+    {{#data.rule.paused}}<p class="footnote text-danger">Paused at the balance limit. Adjust the amount and choose a new date to resume.</p>{{/data.rule.paused}}
+    {{> dialogs/error}}
+  </form>
+  {{#data.rule.id}}
+    <form method="post" id="cancel-{{data.key}}" data-zev-submit="cancel" class="grouped mt-5">
+      <input type="hidden" name="revision" value="{{data.revision}}">
+      <button class="cell text-danger">Stop Recurring {{#data.category}}Transfer{{/data.category}}{{#data.bank}}Deposit{{/data.bank}}</button>
+    </form>
+  {{/data.rule.id}}
+</dialog>

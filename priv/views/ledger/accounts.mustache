@@ -1,0 +1,11 @@
+<section aria-labelledby="accounts">
+  <div class="section-title">
+    <h2 id="accounts">Main Accounts</h2>
+    <button name="panel" value="bank" aria-label="Add main account"><svg aria-hidden="true"><use href="/static/icons.svg#plus"/></svg></button>
+  </div>
+  <div class="grouped">
+    {{#data.accounts}}
+      <a class="cell" href="/accounts/{{id}}">{{> ledger/row}}</a>
+    {{/data.accounts}}
+  </div>
+</section>

@@ -1,0 +1,9 @@
+<span class="savings">
+  <progress value="{{percent}}" max="100" aria-label="Savings progress">{{percent}}%</progress>
+  <span class="flex flex-wrap justify-between gap-x-2 gap-y-1">
+    <span>{{target}} goal{{#deadline}} by {{deadline}}{{/deadline}}</span>
+    {{#daily}}<span class="text-blue">{{daily}}/day</span>{{/daily}}
+    {{#complete}}<span class="text-blue">Goal reached</span>{{/complete}}
+    {{#status}}<span class="text-danger">{{status}}</span>{{/status}}
+  </span>
+</span>

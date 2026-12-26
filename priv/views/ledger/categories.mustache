@@ -1,16 +1,18 @@
-<section aria-labelledby="category-heading">
-  <div class="flex items-center justify-between gap-2.5 mx-1 mt-[30px] mb-[13px]">
-    <h2 id="category-heading">Categories</h2>
-    <button type="submit" class="relative inline-grid flex-none place-items-center rounded-full after:absolute after:-inset-1.5 size-8 bg-blue text-white dark:bg-[#0976ec]" name="panel" value="new" aria-label="Add category">
-      <svg aria-hidden="true"><use href="/static/icons.svg#plus"/></svg>
-    </button>
+<section aria-labelledby="categories">
+  <div class="section-title">
+    <h2 id="categories">Categories</h2>
+    <button name="panel" value="new" aria-label="Add category"><svg aria-hidden="true"><use href="/static/icons.svg#plus"/></svg></button>
   </div>
-  <div class="overflow-hidden rounded-[18px] bg-panel shadow-panel">
+  <div class="grouped">
     {{#data.categories}}
-      {{> ledger/category-row}}
+      <a class="cell items-start" href="/categories/{{id}}">{{> ledger/row}}</a>
     {{/data.categories}}
     {{^data.has_categories}}
-      {{> ledger/empty-state}}
+      <div class="p-5 text-center">
+        <p class="font-semibold">No Categories Yet</p>
+        <p class="text-secondary text-[15px] mt-1 mb-3">Set aside money for everyday costs or a savings goal.</p>
+        <button name="panel" value="new">Create Category</button>
+      </div>
     {{/data.has_categories}}
   </div>
 </section>

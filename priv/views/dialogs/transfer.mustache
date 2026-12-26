@@ -1,46 +1,21 @@
-<dialog closedby="any" data-sheet="{{data.key}}" id="transfer" aria-label="Move money">
-  <header class="mb-[22px] flex items-center justify-between gap-2.5">
-    <h2>Move Money</h2>
-    {{> dialogs/close}}
-  </header>
-  {{#data.has_categories}}
-    <form method="post" action="/transfer" id="transfer-{{data.key}}" data-zev-submit="transfer" data-zev-change="preview">
-      <input type="hidden" name="csrf" value="{{state.csrf}}">
-      <input type="hidden" name="revision" value="{{data.revision}}">
-      <div class="overflow-hidden rounded-[18px] bg-panel shadow-panel has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-[#1481ff55]">
-        <label class="relative flex h-[57px] items-center [&_svg]:pointer-events-none [&_svg]:absolute [&_svg]:right-4 [&_svg]:text-blue">
-          <select class="h-full w-0 flex-1 appearance-none pr-[46px] pl-[18px] text-ink" name="category" id="transfer-category" required aria-label="Category">
-            {{#data.categories}}<option value="{{id}}">{{name}}</option>{{/data.categories}}
-          </select>
-          <svg aria-hidden="true"><use href="/static/icons.svg#chevrons"/></svg>
-        </label>
-      </div>
-      <div class="my-[18px] flex rounded-xl bg-control p-[3px]">
-        <label class="relative flex-1 cursor-pointer rounded-[10px] px-1 py-[9px] text-center text-[15px] font-[550] has-checked:bg-panel has-checked:shadow-[0_1px_4px_#11182722] has-focus-visible:outline-2 has-focus-visible:outline-blue">
-          <input class="absolute -inset-[3px] cursor-pointer opacity-0" type="radio" name="direction" id="to_category" value="to_category" checked>
-          To Category
-        </label>
-        <label class="relative flex-1 cursor-pointer rounded-[10px] px-1 py-[9px] text-center text-[15px] font-[550] has-checked:bg-panel has-checked:shadow-[0_1px_4px_#11182722] has-focus-visible:outline-2 has-focus-visible:outline-blue">
-          <input class="absolute -inset-[3px] cursor-pointer opacity-0" type="radio" name="direction" id="to_main" value="to_main">
-          To Main
-        </label>
-      </div>
-      <label class="block rounded-[18px] bg-panel px-[18px] py-4 shadow-panel focus-within:ring-3 focus-within:ring-[#1481ff55]">
-        <span class="text-[15px] text-secondary">Transfer amount</span>
-        <span class="mt-1 flex gap-1 text-[32px] font-semibold tracking-[-.035em]">
-          <span>$</span>
-          <input id="transfer-amount" autofocus class="min-w-0 flex-1 outline-none" name="amount" value="" inputmode="decimal" placeholder="0.00" maxlength="12" autocomplete="off" aria-label="Transfer amount" required>
-        </span>
+<dialog closedby="any" id="sheet" data-sheet="{{data.key}}" aria-label="Move money">
+  <form method="post" id="transfer-{{data.key}}" data-zev-submit="transfer" data-zev-change="preview">
+    {{> dialogs/sheet-header}}
+    <div class="grouped">
+      <label class="cell">Category
+        <select name="category" id="transfer-category" required>
+          {{#data.choices}}<option value="{{id}}" {{#selected}}selected{{/selected}}>{{name}}</option>{{/data.choices}}
+        </select>
       </label>
-      <p class="mx-[5px] mt-3 text-[15px] text-secondary wrap-anywhere" id="transfer-note">{{data.note}}</p>
-      {{> dialogs/error}}
-      <button class="mt-6 flex min-h-[54px] w-full items-center justify-center rounded-2xl font-semibold text-white active:scale-[.99] bg-action shadow-action" type="submit">Move Money</button>
-    </form>
-  {{/data.has_categories}}
-  {{^data.has_categories}}
-    <div>
-      <p class="text-secondary wrap-anywhere">Add a category first. You can move money into it as soon as you create it.</p>
-      <button class="mt-6 flex min-h-[54px] w-full items-center justify-center rounded-2xl font-semibold text-white active:scale-[.99] bg-action shadow-action" type="submit" form="open-sheet" name="panel" value="new">Add Category</button>
+      <label class="cell">Direction
+        <select id="direction" name="direction">
+          <option value="to_category">To Category</option>
+          <option value="to_main">To Safe to Spend</option>
+        </select>
+      </label>
+      <label class="cell">Amount<input id="transfer-amount" autofocus name="amount" inputmode="decimal" placeholder="0.00" maxlength="12" autocomplete="off" required></label>
     </div>
-  {{/data.has_categories}}
+    <p class="footnote">{{data.note}}</p>
+    {{> dialogs/error}}
+  </form>
 </dialog>

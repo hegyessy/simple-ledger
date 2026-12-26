@@ -3,11 +3,13 @@
 
 money_test() ->
     [?assertEqual({ok, Cents}, ledger_money:parse(Text))
-        || {Text, Cents} <- [{~"0", 0}, {~".09", 9}, {~"2.2", 220}, {~"10.27", 1027},
+        || {Text, Cents} <- [{~"0", 0}, {~"-1", -100}, {~".09", 9}, {~"2.2", 220}, {~"10.27", 1027},
                              {~"999999999.99", ledger_money:maximum()}]],
     [?assertEqual({error, invalid_amount}, ledger_money:parse(Text))
-        || Text <- [<<>>, ~".", ~"-1", ~"5.006", ~"1e3", ~"NaN", ~"1,000", ~"1000000000"]],
+        || Text <- [<<>>, ~".", ~"--1", ~"5.006", ~"1e3", ~"NaN", ~"1,000", ~"1000000000"]],
     ?assertEqual(~"$1,007,003.05", ledger_money:display(100700305)),
+    ?assertEqual(~"-$0.05", ledger_money:display(-5)),
+    ?assertEqual(~"-0.05", ledger_money:decimal(-5)),
     ?assertEqual(~"0.05", ledger_money:decimal(5)).
 
 with_accounts(Test) ->
@@ -50,7 +52,7 @@ balances_test() ->
         ok = save(Db, User, delete, #{~"id" => integer_to_binary(Id)}),
         ?assertMatch(#{main := 9000, categories := [#{cents := 1000}]}, state(Db, User)),
         ok = save(Db, User, main, #{~"amount" => ~"0.05"}),
-        ?assertMatch(#{main := 5, categories := [#{cents := 1000}]}, state(Db, User))
+        ?assertMatch(#{main := -995, total := 5, categories := [#{cents := 1000}]}, state(Db, User))
     end).
 
 rejected_writes_test() ->
@@ -65,12 +67,11 @@ rejected_writes_test() ->
             {Action, Fields, Reason} <- [
                 {create, category(~" TRAVEL ", ~"0"), duplicate},
                 {create, category(~"  ", ~"0"), invalid_details},
-                {create, category(~"Food", ~"75.01"), insufficient_main},
-                {edit, (category(~"Food", ~"100.01"))#{~"id" => integer_to_binary(Id)}, insufficient_main},
-                {main, #{~"amount" => ~"999999999.99"}, maximum},
-                {main, #{~"amount" => ~"-5"}, invalid_amount},
-                {transfer, transfer(Id, ~"to_main", ~"25.01"), insufficient_category},
-                {transfer, transfer(Id, ~"to_category", ~"75.01"), insufficient_main},
+                {main, #{~"amount" => ~"1000000000"}, invalid_amount},
+                {create, (category(~"Trip", ~"0"))#{~"goal_date" => ~"2027-02-01"}, missing_goal},
+                {create, (category(~"Trip", ~"0"))#{~"goal" => ~"0"}, positive_amount},
+                {create, (category(~"Trip", ~"0"))#{~"goal" => ~"10", ~"goal_date" => ~"2027-02-29"}, invalid_date},
+                {transfer, transfer(Id, ~"to_main", ~"-1"), positive_amount},
                 {transfer, transfer(Id, ~"to_main", ~"0"), positive_amount},
                 {transfer, transfer(Id, ~"unknown", ~"1"), invalid_direction}
             ]],
@@ -92,19 +93,21 @@ ownership_test() ->
     end).
 
 live_preview_test() ->
-    Row = #{id => 7, name => ~"Food", cents => 2500, icon => ~"cart"},
-    Ledger = #{main => 7500, categories => [Row]},
-    Initial = #{ledger => Ledger, sheet => #{}},
-    {ok, Editor} = ledger_live:handle_event(~"open", #{~"edit" => ~"7"}, Initial),
+    Row = #{id => 7, goal => null, name => ~"Food", cents => 2500, icon => ~"cart"},
+    Ledger = #{main => 7500, total => 10000, allocated => 2500, banks => [], schedules => [],
+               today => date(), revision => ~"v", detail => {category, 7}, history => [], more => false,
+               categories => [Row]},
+    Initial = #{page => {category, ~"7", 30}, ledger => Ledger, sheet => #{}},
+    {ok, Editor} = ledger_live:handle_event(~"open", #{~"panel" => ~"edit"}, Initial),
     {ok, Lower} = ledger_live:handle_event(~"allocation", #{~"amount" => ~"20.01"}, Editor),
-    ?assertMatch(#{sheet := #{note := ~"$4.99 back to Main. Main will have $79.99."}}, Lower),
+    ?assertMatch(#{sheet := #{note := ~"Safe to Spend after saving: $79.99"}}, Lower),
     {ok, Over} = ledger_live:handle_event(~"allocation", #{~"amount" => ~"100.01"}, Editor),
-    ?assertMatch(#{sheet := #{note := ~"You can allocate up to $100.00 to this category."}}, Over),
+    ?assertMatch(#{sheet := #{note := ~"Safe to Spend after saving: -$0.01"}}, Over),
     {ok, Transfer} = ledger_live:handle_event(~"open", #{~"panel" => ~"transfer"}, Initial),
     Fields = #{~"category" => ~"7", ~"direction" => ~"to_main", ~"amount" => ~".01"},
     {ok, Preview} = ledger_live:handle_event(~"preview", Fields, Transfer),
     ?assertMatch(#{ledger := Ledger, sheet := #{note :=
-        ~"After transfer, Main will have $75.01 and Food will have $24.99."}}, Preview),
+        ~"Safe to Spend: $75.01 · Food: $24.99"}}, Preview),
     ?assertEqual({ok, Transfer},
         ledger_live:handle_event(~"preview", Fields#{~"category" := ~"8"}, Transfer)).
 
@@ -169,9 +172,16 @@ journey(C) ->
                             [{capture, [1], binary}]),
     {Continue, C4} = zev_test:submit(C3, zev_test:form(KeyPage, ~"/recovery-key"), #{}),
     {Home, SignedIn} = zev_test:follow(C4, Continue, 1),
-    MainForm = zev_test:form(Home, ~"/main"),
+    MainForm = (zev_test:form(Home, ~"/"))#{action := ~"/main"},
     {#{status := 200}, C5} = zev_test:submit(SignedIn, MainForm, #{~"amount" => ~"101.02"}),
     {#{status := 409}, _} = zev_test:submit(C5, MainForm, #{~"amount" => ~"0"}),
+    {#{status := 404}, _} = zev_test:get(C5, ~"/categories/999"),
+    {#{status := 404}, _} = zev_test:get(C5, ~"/accounts/bad"),
+    {Fresh, _} = zev_test:get(C5, ~"/"),
+    New = (zev_test:form(Fresh, ~"/"))#{action := ~"/categories"},
+    {#{status := 200}, _} = zev_test:submit(C5, New, category(~"Food", ~"20")),
+    {#{status := 200} = Detail, _} = zev_test:get(C5, ~"/categories/1"),
+    ?assertNotEqual(nomatch, binary:match(zev_test:body(Detail), ~"Opening balance")),
     {#{status := 303}, C6} = zev_test:submit(C5, zev_test:form(Home, ~"/logout"), #{}),
     {#{status := 303}, _} = zev_test:get(C5, ~"/"),
     {LoginPage, C7} = zev_test:get(C6, ~"/login"),
@@ -187,3 +197,133 @@ journey(C) ->
     ?assertEqual({error, wrong_key}, ledger_account:reset(~"local@ledger.test", Key, ~"reused key")),
     ?assertEqual({error, wrong_login}, ledger_account:sign_in(~"local@ledger.test", ~"test password")),
     ?assertMatch({ok, _}, ledger_account:sign_in(~"LOCAL@ledger.test", ~"a new password")).
+
+opening_balances_test() ->
+    with_accounts(fun(Db, {Owner, _} = User, _) ->
+        {ok, Login} = zev_store:get(Db, ledger_account, Owner),
+        {ok, _} = zev_store:update(Db, Login, #{main_cents => 7500}),
+        {ok, #{id := Id}} = zev_store:create(Db, ledger_category,
+            #{owner_id => Owner, name => ~"Savings", icon => ~"bank", cents => 2500}),
+        First = state(Db, User),
+        ?assertMatch(#{main := 7500, total := 10000, banks := [#{cents := 10000}]}, First),
+        ?assertEqual(First, state(Db, User)),
+        ?assertMatch({ok, #{history := [#{cents := 2500}]}},
+            ledger:read(Db, User, {category, integer_to_binary(Id), 10}, date()))
+    end).
+
+shared_categories_test() ->
+    with_accounts(fun(Db, User, Other) ->
+        ok = save(Db, User, main, #{~"amount" => ~"100"}),
+        ok = save(Db, User, create_bank, #{~"name" => ~"Savings", ~"amount" => ~"50"}),
+        ok = save(Db, User, create, category(~"Trip", ~"175")),
+        #{main := -2500, total := 15000, banks := [_, #{id := Bank}] = Banks,
+          categories := [#{id := Cat}]} = state(Db, User),
+        ok = save(Db, User, transfer, transfer(Cat, ~"to_main", ~"200")),
+        ?assertMatch(#{banks := Banks, main := 17500, categories := [#{cents := -2500}]}, state(Db, User)),
+        Key = integer_to_binary(Bank),
+        ?assertEqual({error, missing}, ledger:read(Db, Other, {bank, Key, 30}, date())),
+        ?assertEqual({error, missing}, save(Db, Other, delete_bank, #{~"id" => Key})),
+        ok = save(Db, User, edit_bank, #{~"id" => Key, ~"name" => ~"Cash", ~"amount" => ~"-150"}),
+        ?assertMatch(#{total := -5000, main := -2500}, state(Db, User)),
+        ok = save(Db, User, delete_bank, #{~"id" => Key}),
+        ?assertMatch(#{total := 10000, main := 12500}, state(Db, User))
+    end).
+
+on_date(Db, User, Today, Action, Fields) ->
+    {ok, #{revision := Revision}} = ledger:read(Db, User, home, Today),
+    ledger:change(Db, User, Action, Fields#{~"revision" => Revision}, Today).
+
+rule(Bank, Category, Amount) ->
+    #{~"bank_id" => Bank, ~"category_id" => Category, ~"amount" => Amount,
+      ~"frequency" => ~"biweekly", ~"due" => ~"2027-01-01"}.
+
+catch_up_test() ->
+    with_accounts(fun(Db, User, Other) ->
+        Start = {2026,12,31},
+        Trip = (category(~"Trip", ~"5"))#{~"goal" => ~"60", ~"policy" => ~"stop"},
+        ok = on_date(Db, User, Start, create, Trip),
+        {ok, #{banks := [#{id := B}], categories := [#{id := C}]}} = ledger:read(Db, User, home, Start),
+        Bank = integer_to_binary(B),
+        Cat = integer_to_binary(C),
+        ?assertEqual({error, missing}, on_date(Db, Other, Start, schedule, rule(Bank, Cat, ~"1"))),
+        ok = on_date(Db, User, Start, schedule, rule(Bank, Cat, ~"25")),
+        ok = on_date(Db, User, Start, schedule, rule(Bank, <<>>, ~"100")),
+        {ok, #{revision := Rev}} = ledger:read(Db, User, home, Start),
+        End = {2027,1,30},
+        ?assertEqual({error, conflict}, ledger:change(Db, User, main,
+            #{~"amount" => ~"50", ~"revision" => Rev}, End)),
+        Page = {category, Cat, 30},
+        {ok, Result} = ledger:read(Db, User, Page, End),
+        ?assertMatch(#{total := 30000, main := 24000, allocated := 6000,
+            schedules := [#{category_id := null, due := {2027,2,12}}],
+            history := [#{posted := {2027,1,29}, cents := 500},
+                        #{posted := {2027,1,15}, cents := 2500},
+                        #{posted := {2027,1,1}, cents := 2500}, #{cents := 500}]}, Result),
+        ?assertEqual({ok, Result}, ledger:read(Db, User, Page, End)),
+        ?assertMatch({ok, #{more := true, history := [#{cents := 10000}]}},
+            ledger:read(Db, User, {bank, Bank, 1}, End))
+    end).
+
+continue_goal_test() ->
+    with_accounts(fun(Db, User, _) ->
+        Today = {2027,1,1},
+        ok = on_date(Db, User, Today, create,
+            (category(~"Travel", ~"0"))#{~"goal" => ~"10", ~"policy" => ~"continue"}),
+        {ok, #{banks := [#{id := B}], categories := [#{id := C}]}} = ledger:read(Db, User, home, Today),
+        F = rule(integer_to_binary(B), integer_to_binary(C), ~"25"),
+        ok = on_date(Db, User, Today, schedule, F),
+        {ok, #{main := -2500, schedules := [#{id := S, due := {2027,1,15}}]}} =
+            ledger:read(Db, User, home, Today),
+        Key = #{~"schedule_id" => integer_to_binary(S)},
+        ok = on_date(Db, User, Today, cancel, Key),
+        ?assertMatch({ok, #{main := -2500, schedules := []}}, ledger:read(Db, User, home, {2027,2,1}))
+    end).
+
+calendar_test() ->
+    Monthly = #{frequency => ~"monthly", due => {2028,1,31}, anchor_day => 31},
+    ?assertEqual({2028,2,29}, ledger_schedule:next(Monthly)),
+    ?assertEqual({2028,3,31}, ledger_schedule:next(Monthly#{due := {2028,2,29}})),
+    ?assertEqual({2029,2,28}, ledger_schedule:next(
+        #{frequency => ~"yearly", due => {2028,2,29}, anchor_day => 29})),
+    ?assertEqual({2027,1,1}, ledger_schedule:next(#{frequency => ~"weekly", due => {2026,12,25}})),
+    Goal = #{goal => 1000, cents => 501, goal_date => {2027,1,4}, stop_at_goal => true},
+    ?assertMatch(#{daily := ~"$1.67", percent := 50}, ledger_view:progress(Goal, {2027,1,1})),
+    ?assertMatch(#{status := ~"Past due"}, ledger_view:progress(Goal, {2027,1,5})).
+
+simultaneous_schedules_test() ->
+    with_accounts(fun(Db, User, _) ->
+        Start = {2026,12,31},
+        ok = on_date(Db, User, Start, create_bank, #{~"name" => ~"Cash", ~"amount" => ~"50"}),
+        ok = on_date(Db, User, Start, create,
+            (category(~"Travel", ~"5"))#{~"goal" => ~"10", ~"policy" => ~"stop"}),
+        {ok, #{banks := [#{id := First}, #{id := Second}], categories := [#{id := C}]}} =
+            ledger:read(Db, User, home, Start),
+        Cat = integer_to_binary(C),
+        Bank = integer_to_binary(Second),
+        ok = on_date(Db, User, Start, schedule, rule(Bank, Cat, ~"3")),
+        ok = on_date(Db, User, Start, schedule, rule(integer_to_binary(First), Cat, ~"9")),
+        ok = on_date(Db, User, Start, schedule, rule(Bank, Cat, ~"5")),
+        ?assertEqual({error, linked}, on_date(Db, User, Start, delete_bank, #{~"id" => Bank})),
+        {ok, #{main := 4000, total := 5000, schedules := [], history := Entries}} =
+            ledger:read(Db, User, {category, Cat, 10}, {2027,1,1}),
+        ?assertMatch([#{cents := 200, description := ~"From Main"},
+                      #{cents := 300, description := ~"From Cash"}, #{cents := 500}], Entries),
+        ok = on_date(Db, User, {2027,1,1}, delete, #{~"id" => Cat}),
+        ?assertEqual({ok, []}, ledger_entry:history(Db, {category, C}, 10))
+    end).
+
+schedule_limits_test() ->
+    with_accounts(fun(Db, User, _) ->
+        Today = {2027,1,1},
+        ok = on_date(Db, User, Today, main, #{~"amount" => ~"999999999"}),
+        {ok, #{banks := [#{id := B}]}} = ledger:read(Db, User, home, Today),
+        Deposit = rule(integer_to_binary(B), <<>>, ~"1"),
+        ?assertEqual({error, invalid_schedule},
+            on_date(Db, User, Today, schedule, Deposit#{~"due" := ~"2026-12-31"})),
+        ok = on_date(Db, User, Today, schedule, Deposit),
+        {ok, #{schedules := [#{id := S, paused := true}]}} = ledger:read(Db, User, home, Today),
+        ok = on_date(Db, User, Today, schedule,
+            Deposit#{~"schedule_id" => integer_to_binary(S), ~"amount" := ~".99"}),
+        ?assertMatch({ok, #{total := 99999999999, schedules := [#{paused := false}]}},
+            ledger:read(Db, User, home, Today))
+    end).

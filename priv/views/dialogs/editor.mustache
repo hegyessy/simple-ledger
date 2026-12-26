@@ -1,0 +1,43 @@
+<dialog closedby="any" id="sheet" data-sheet="{{data.key}}" aria-label="{{data.title}}">
+  <form method="post" id="editor-{{data.key}}" data-zev-submit="editor" {{#data.editing_category}}data-zev-change="allocation"{{/data.editing_category}}>
+    {{> dialogs/sheet-header}}
+    <div class="grouped">
+      <label class="cell">Name<input id="item-name" autofocus required name="name" value="{{data.editor.name}}" maxlength="36" placeholder="{{data.title}} name" autocomplete="off"></label>
+      <label class="cell">Balance<input id="item-amount" name="amount" value="{{data.editor.value}}" {{#data.editor.id}}required{{/data.editor.id}} placeholder="0.00" maxlength="13" autocomplete="off"></label>
+    </div>
+    {{#data.editing_category}}
+      <p class="footnote">{{data.note}}</p>
+      <fieldset class="grid grid-cols-6 justify-items-center gap-y-3 border-none p-0">
+        <legend class="section-title">Icon</legend>
+        {{#data.icons}}
+          <label class="badge relative cursor-pointer outline-blue outline-offset-[3px] has-focus-visible:outline-2" data-badge="{{value}}">
+            <input class="absolute -inset-[3px] cursor-pointer opacity-0" type="radio" id="icon-{{value}}" name="icon" {{#checked}}checked{{/checked}} value="{{value}}" aria-label="{{label}}" required>
+            <svg aria-hidden="true"><use href="/static/icons.svg#{{value}}"/></svg>
+          </label>
+        {{/data.icons}}
+      </fieldset>
+      <h3 class="section-title">Savings Goal</h3>
+      <div class="grouped">
+        <label class="cell">Amount<input id="goal" name="goal" value="{{data.editor.savings.value}}" placeholder="Optional" inputmode="decimal" maxlength="12"></label>
+        <label class="cell">Goal Date<input type="date" id="goal-date" name="goal_date" value="{{data.editor.savings.date}}" aria-label="Goal date (optional)"></label>
+        <label class="cell">At Goal
+          <select id="policy" name="policy">
+            <option value="stop" {{#data.editor.savings.stop}}selected{{/data.editor.savings.stop}}>Stop transfers</option>
+            <option value="continue" {{#data.editor.savings}}{{^stop}}selected{{/stop}}{{/data.editor.savings}}>Continue transfers</option>
+          </select>
+        </label>
+      </div>
+    {{/data.editing_category}}
+    {{> dialogs/error}}
+  </form>
+  {{#data.removable}}
+    <form method="post" id="delete-{{data.key}}" data-zev-submit="delete" class="grouped mt-5">
+      <input type="hidden" name="revision" value="{{data.revision}}">
+      <details>
+        <summary class="cell text-danger justify-center cursor-pointer">Delete {{data.title}}</summary>
+        <p class="px-4 pb-3 text-sm text-secondary">Remove {{data.editor.name}}, its history and its schedules? {{#data.editing_category}}Your bank balances won’t change.{{/data.editing_category}}{{^data.editing_category}}Its balance will no longer count toward your total.{{/data.editing_category}}</p>
+        <button class="cell text-danger font-semibold">Confirm Deletion</button>
+      </details>
+    </form>
+  {{/data.removable}}
+</dialog>

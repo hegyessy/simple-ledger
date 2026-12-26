@@ -53,3 +53,7 @@ ledger?.addEventListener("zev:updating", ({detail: {fragment}}) => {
     dialog.querySelector("[autofocus]")?.select();
   }, {once: true});
 });
+
+ledger?.addEventListener("zev:updated", () => {
+  if (ledger.querySelector("[data-deleted]")) location.replace("/");
+});

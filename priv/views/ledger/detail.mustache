@@ -1,0 +1,45 @@
+<nav class="flex items-center justify-between mb-3">
+  <a href="/" class="flex items-center -ml-1"><svg class="rotate-180" aria-hidden="true"><use href="/static/icons.svg#right"/></svg>Ledger</a>
+  <button name="panel" value="edit" class="min-h-11">Edit</button>
+</nav>
+<h1 class="flex gap-3 items-center mb-5 wrap-anywhere">
+  <span class="badge" data-badge="{{data.detail.icon}}"><svg aria-hidden="true"><use href="/static/icons.svg#{{data.detail.icon}}"/></svg></span>
+  {{data.detail.name}}
+</h1>
+<section class="grouped">
+  <div class="hero-balance">
+    <h2>{{#data.category}}Set Aside{{/data.category}}{{#data.bank}}Account Balance{{/data.bank}}</h2>
+    <p class="{{#data.detail.negative}}text-danger{{/data.detail.negative}}">{{data.detail.display}}</p>
+    {{#data.detail.savings}}{{> ledger/progress}}{{/data.detail.savings}}
+  </div>
+  {{#data.category}}<button class="cell" name="panel" value="transfer">Move Money</button>{{/data.category}}
+</section>
+<div class="section-title"><h2>{{#data.category}}Recurring Transfers{{/data.category}}{{#data.bank}}Recurring Deposits{{/data.bank}}</h2></div>
+<div class="grouped">
+  {{#data.rules}}
+    <button class="cell text-ink text-left" name="schedule" value="{{id}}">
+      <span class="flex-1">
+        {{display}}{{#data.category}} from {{source}}{{/data.category}}
+        <span class="block text-secondary text-sm">{{repeat}} · {{#paused}}<span class="text-danger">Paused</span>{{/paused}}{{^paused}}Next {{next}}{{/paused}}</span>
+      </span>
+      <svg class="chevron" aria-hidden="true"><use href="/static/icons.svg#right"/></svg>
+    </button>
+  {{/data.rules}}
+  {{#data.detail.savings.stopped}}<p class="cell text-secondary">Transfers stopped at your goal.</p>{{/data.detail.savings.stopped}}
+  {{^data.detail.savings.stopped}}
+    <button name="schedule" value="new" class="cell justify-start">
+      <svg aria-hidden="true"><use href="/static/icons.svg#plus"/></svg>
+      Add Recurring {{#data.category}}Transfer{{/data.category}}{{#data.bank}}Deposit{{/data.bank}}
+    </button>
+  {{/data.detail.savings.stopped}}
+</div>
+<div class="section-title"><h2>Transaction History</h2></div>
+<div class="grouped">
+  {{#data.activity}}
+    <div class="cell">
+      <span class="flex-1">{{description}}<span class="block text-secondary text-sm">{{date}}</span></span>
+      <span class="amount {{#negative}}text-danger{{/negative}}">{{display}}</span>
+    </div>
+  {{/data.activity}}
+  {{#data.more}}<button class="cell" name="panel" value="more">Show Earlier Transactions</button>{{/data.more}}
+</div>

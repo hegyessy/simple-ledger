@@ -1,9 +1,0 @@
-<div class="grid justify-items-center px-6 pt-[31px] pb-[22px] text-center">
-  <span class="grid size-[58px] place-items-center rounded-[18px] bg-tint text-blue [&_svg]:size-[30px]"><svg aria-hidden="true"><use href="/static/icons.svg#grid"/></svg></span>
-  <h3 class="mt-[13px] text-[20px] tracking-[-.03em]">No Categories Yet</h3>
-  {{#data.funded}}<p class="mx-auto mt-[5px] mb-2.5 max-w-[340px] text-[16px] text-balance text-secondary">Set aside money for groceries, rent, or anything else.</p>{{/data.funded}}
-  {{^data.funded}}<p class="mx-auto mt-[5px] mb-2.5 max-w-[340px] text-[16px] text-balance text-secondary">Set your main balance, then divide it into categories.</p>{{/data.funded}}
-  <button type="submit" name="panel" value="new" class="p-2.5 [&_svg]:w-[18px]">
-    <svg aria-hidden="true"><use href="/static/icons.svg#plus"/></svg> Add Category
-  </button>
-</div>

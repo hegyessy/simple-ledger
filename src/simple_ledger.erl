@@ -4,7 +4,12 @@
 
 routes() ->
     Ledger = #{~"ledger" => #{module => ledger_live, authorize => fun ledger_live:authorized/1}},
-    Home = zev_live:components(Ledger, [{get, ~"/", fun ledger_web:home/1}]),
+    Home = zev_live:components(Ledger, [
+        {get, ~"/", fun ledger_web:home/1},
+        {get, ~"/accounts/:bank_id", fun ledger_web:home/1},
+        {get, ~"/categories/:id", fun ledger_web:home/1},
+        {post, ~"/categories/:id", fun(C) -> ledger_web:change(edit, C) end}
+    ]),
     zev_web:group([zev:browser()], Home ++ [
         {get, ~"/login", fun ledger_auth:login/1},
         {post, ~"/login", fun ledger_auth:login/1},
@@ -19,7 +24,6 @@ routes() ->
         {post, ~"/password", fun ledger_auth:password/1},
         {post, ~"/main", fun(C) -> ledger_web:change(main, C) end},
         {post, ~"/categories", fun(C) -> ledger_web:change(create, C) end},
-        {post, ~"/categories/:id", fun(C) -> ledger_web:change(edit, C) end},
         {post, ~"/categories/:id/delete", fun(C) -> ledger_web:change(delete, C) end},
         {post, ~"/transfer", fun(C) -> ledger_web:change(transfer, C) end}
     ]).
@@ -30,7 +34,7 @@ config() ->
       views => #{layout => ~"layouts/site"}, error_handler => #{404 => ~"404"}}.
 
 database() ->
-    {zev_store, #{models => [ledger_account, ledger_category],
+    {zev_store, #{models => [ledger_account, ledger_bank, ledger_category, ledger_schedule, ledger_entry],
                   database => os:getenv("ZEV_DATABASE", "data/ledger.sqlite3")}}.
 
 children() ->

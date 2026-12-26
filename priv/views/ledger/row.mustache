@@ -1,0 +1,9 @@
+<span class="badge" data-badge="{{icon}}"><svg aria-hidden="true"><use href="/static/icons.svg#{{icon}}"/></svg></span>
+<span class="flex-1 min-w-0">
+  <span class="flex min-h-8 items-center gap-2">
+    <span class="flex-1 wrap-anywhere">{{name}}</span>
+    <span class="amount {{#negative}}text-danger{{/negative}}">{{display}}</span>
+    <svg class="chevron" aria-hidden="true"><use href="/static/icons.svg#right"/></svg>
+  </span>
+  {{#savings}}{{> ledger/progress}}{{/savings}}
+</span>

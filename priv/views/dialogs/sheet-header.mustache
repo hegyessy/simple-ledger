@@ -1,0 +1,7 @@
+<header class="sheet-nav">
+  <button type="button" commandfor="sheet" command="close">Cancel</button>
+  <h2>{{#data.editor}}{{#data.editor.id}}Edit{{/data.editor.id}}{{^data.editor.id}}New{{/data.editor.id}} {{data.title}}{{/data.editor}}{{#data.rule}}{{#data.category}}Recurring Transfer{{/data.category}}{{#data.bank}}Recurring Deposit{{/data.bank}}{{/data.rule}}{{#data.transfer}}Move Money{{/data.transfer}}</h2>
+  <button type="submit" class="font-semibold">Done</button>
+</header>
+<input type="hidden" name="csrf" value="{{state.csrf}}">
+<input type="hidden" name="revision" value="{{data.revision}}">

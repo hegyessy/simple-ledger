@@ -1,17 +1,19 @@
 # Simple Ledger
 
-An iOS-style web app built with Ze'ev 0.9.0 and SQLite. Each local account starts with zero dollars and no categories. It tracks current balances in US dollars without a transaction log.
+An iOS-style web app built with Ze'ev 0.9.0 and SQLite. Track bank balances manually in US dollars and set money aside in shared categories. The app never connects to a bank.
 
 ## Run locally
 
 Use the installed `zev` launcher with Erlang/OTP 28, rebar3, Git and a C compiler. A fresh dependency download also needs SSH access to `git@github.com:hegyessy/zev.git`.
 
-On a fresh checkout, run these commands from the project root with the server stopped.
+For a fresh checkout or an upgrade, run these commands from the project root with the server stopped. Back up existing data first with `zev db backup data/backup --offline` using a new backup folder.
 
 ```sh
 zev build
 zev db setup --offline
 ```
+
+When upgrading a single-account ledger, the first visit creates Main with the old unallocated balance plus all category balances. Safe to Spend equals the old Main balance. History starts with opening balances on that visit.
 
 Start the server and open [Simple Ledger](http://127.0.0.1:8080/). Use the exact loopback URL that Zev prints so the origin matches the session settings. Stop the server with Ctrl-C.
 
@@ -25,21 +27,34 @@ The first build downloads and verifies the standalone Tailwind compiler. With `z
 
 Shared colors, gradients, shadows and base styles live in `assets/tailwind.css`. Zev generates `priv/static/built/tailwind.css` automatically.
 
-`src/ledger_live.erl` renders `ledger/body.mustache` and handles ledger forms and previews. Account and password changes use ordinary HTTP forms. Restart Zev after changing dependencies, routes or build settings.
+`src/ledger_view.erl` formats amounts, dates and savings progress. `src/ledger_live.erl` renders `ledger/body.mustache` and handles ledger forms and previews. Account and password changes use ordinary HTTP forms. Restart Zev after changing dependencies, routes or build settings.
 
 ## Use the ledger
 
 1. Choose **Create Account**, enter an email and password, and save the recovery key.
-2. Use **Set Balance** to enter the money currently available in Main. This is the only action that changes the total.
-3. Tap **+** beside Categories to add a category. Its starting balance comes from Main.
-4. **Move Money** transfers an amount between Main and one category. Tap a category to adjust its balance, name or icon, or to delete it. Lowering a category balance sends the difference back to Main. Deleting it sends the entire balance back.
-5. Use the account button to change your password or sign out.
+2. Open **Main** and tap **Edit** to rename it and enter the full balance shown by your bank. Add other accounts with **+** beside **Main Accounts**.
+3. Add a category with **+** beside **Categories**. Its balance is the money set aside. **Safe to Spend** equals the sum of all bank balances minus the sum of all categories.
+4. **Move Money** allocates funds to a category or releases them back to Safe to Spend. Bank balances stay unchanged. Negative balances are allowed.
+5. Open an account or category to see history and manage schedules. Tap **Edit** to reconcile its balance. Deleting an item removes its history and schedules. Keep at least one account and reassign any scheduled transfers before deleting their source.
+6. Use the profile button to change your password or sign out.
 
-For example, start with $100 and assign $25 to Groceries. Main now has $75 and the total is still $100. Transfers and edits use integer cents, reject overdrafts and save both sides in one SQLite transaction. The total is limited to $999,999,999.99. A stale tab must refresh before it can change balances.
+### Savings goals
+
+Enter a positive goal amount and an optional date in the category editor. The daily amount is the remaining shortfall divided by the number of days until the target, rounded up to a cent. It never schedules a transfer.
+
+Choose **Stop transfers** to cap the last scheduled transfer at the remaining amount and end all schedules for that category when the goal is met. Lowering the balance later won’t restart them. Choose **Continue transfers** to keep funding the category beyond the goal. Manual transfers can exceed a goal.
+
+### Recurring amounts
+
+A deposit increases a bank balance. A recurring transfer increases a category balance and records the source account for reference. It leaves the bank balance unchanged. Each schedule runs independently.
+
+For every other Friday, choose **Every 2 weeks** and the first Friday. Weekly, monthly and yearly intervals are also available. Short months use the last day and return to the original day when possible. Choosing today posts the first amount immediately.
+
+Opening or refreshing the ledger catches up missed dates using the server’s local calendar. Deposits precede transfers on the same day. Each posting, balance change and schedule advance commits together. Refresh a stale tab before editing. Individual balances are limited to ±$999,999,999.99. A schedule that would exceed the limit pauses until edited.
 
 ## Local storage and recovery
 
-- The database is `data/ledger.sqlite3`. To choose another file, set `ZEV_DATABASE` to the same absolute path for setup and startup. Keep the database private. It contains balances, email addresses, salted password hashes and recovery key digests.
+- The database is `data/ledger.sqlite3`. To choose another file, set `ZEV_DATABASE` to the same absolute path for setup and startup. Keep the database private. It contains balances, schedules, history, email addresses, salted password hashes and recovery key digests.
 - Email is a local sign-in identifier. The app sends no mail. **Forgot Password?** requires the saved recovery key. Changing or resetting a password issues a replacement key and invalidates other sessions.
 - Sessions live in server memory. Restarting Zev signs you out while preserving the SQLite data. This app binds to loopback for local use.
 - Run `zev test` for EUnit coverage. The tests use isolated temporary databases.

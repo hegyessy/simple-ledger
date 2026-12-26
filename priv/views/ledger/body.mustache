@@ -1,16 +1,17 @@
-<form id="open-sheet" method="post" data-zev-submit="open">
-  {{> ledger/balance-card}}
-  {{> ledger/summary}}
-  {{> ledger/categories}}
+{{#data.deleted}}<a href="/" data-deleted>Return to Ledger</a>{{/data.deleted}}
+{{^data.deleted}}
+<form id="open-sheet" method="post" action="/" data-zev-submit="open">
+  <input type="hidden" name="csrf" value="{{state.csrf}}">
+  <input type="hidden" name="revision" value="{{data.revision}}">
+  {{#data.home}}
+    {{> ledger/header}}
+    {{> ledger/summary}}
+    {{> ledger/accounts}}
+    {{> ledger/categories}}
+  {{/data.home}}
+  {{#data.detail}}{{> ledger/detail}}{{/data.detail}}
 </form>
-
-{{> dialogs/balance}}
-{{#data.editor}}
-  {{> dialogs/category}}
-  {{#data.editor.id}}
-    {{> dialogs/delete-category}}
-  {{/data.editor.id}}
-{{/data.editor}}
-{{#data.transfer}}
-  {{> dialogs/transfer}}
-{{/data.transfer}}
+{{#data.editor}}{{> dialogs/editor}}{{/data.editor}}
+{{#data.transfer}}{{> dialogs/transfer}}{{/data.transfer}}
+{{#data.rule}}{{> dialogs/schedule}}{{/data.rule}}
+{{/data.deleted}}

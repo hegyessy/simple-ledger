@@ -1,10 +1,17 @@
 -module(ledger_money).
 -export([parse/1, decimal/1, display/1, maximum/0]).
 
-%% A ledger may contain up to $999,999,999.99 in total.
+%% Maximum magnitude of an individual balance.
 maximum() -> 99999999999.
 
-parse(Value) when is_binary(Value), byte_size(Value) =< 16 ->
+parse(<<$-, Rest/binary>>) ->
+    maybe
+        {ok, Cents} ?= unsigned(Rest),
+        {ok, -Cents}
+    end;
+parse(Value) -> unsigned(Value).
+
+unsigned(Value) when is_binary(Value), byte_size(Value) =< 16 ->
     case re:run(Value, ~S"^(?:[0-9]{1,9}(?:\.[0-9]{0,2})?|\.[0-9]{1,2})\z", [{capture, none}]) of
         match ->
             [Whole | Tail] = binary:split(Value, ~"."),
@@ -13,11 +20,13 @@ parse(Value) when is_binary(Value), byte_size(Value) =< 16 ->
             {ok, binary_to_integer(<<$0, Whole/binary, Pennies/binary>>)};
         nomatch -> {error, invalid_amount}
     end;
-parse(_) -> {error, invalid_amount}.
+unsigned(_) -> {error, invalid_amount}.
 
+decimal(N) when N < 0 -> <<"-", (decimal(-N))/binary>>;
 decimal(Cents) ->
     iolist_to_binary([integer_to_binary(Cents div 100), fraction(Cents)]).
 
+display(N) when N < 0 -> <<"-", (display(-N))/binary>>;
 display(Cents) ->
     iolist_to_binary([$$, grouped(Cents div 100), fraction(Cents)]).
 

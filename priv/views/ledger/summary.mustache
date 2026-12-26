@@ -1,10 +1,22 @@
-<dl class="overflow-hidden rounded-[18px] bg-panel shadow-panel mt-[17px] flex py-[18px]">
-  <div class="w-1/2 px-6 mobile:px-4 last:border-l last:border-line">
-    <dt class="text-[15px] text-secondary">In Categories</dt>
-    <dd class="mt-[3px] text-[22px] font-semibold tracking-[-.03em] wrap-anywhere mobile:text-[clamp(15px,4.75vw,21px)]">{{data.allocated}}</dd>
+<section class="grouped" aria-label="Balances">
+  <div class="hero-balance">
+    <h2>Safe to Spend</h2>
+    <p class="{{#data.negative}}text-danger{{/data.negative}}">{{data.safe}}</p>
   </div>
-  <div class="w-1/2 px-6 mobile:px-4 last:border-l last:border-line">
-    <dt class="text-[15px] text-secondary">Total Balance</dt>
-    <dd class="mt-[3px] text-[22px] font-semibold tracking-[-.03em] wrap-anywhere mobile:text-[clamp(15px,4.75vw,21px)]">{{data.total}}</dd>
-  </div>
-</dl>
+  <dl class="flex gap-2 pb-4 text-center">
+    <div class="flex-1 min-w-0">
+      <dt class="text-secondary text-sm">Total Balance</dt>
+      <dd class="amount {{#data.total_negative}}text-danger{{/data.total_negative}}">{{data.total}}</dd>
+    </div>
+    <div class="flex-1 min-w-0 border-0 border-l border-solid border-line">
+      <dt class="text-secondary text-sm">In Categories</dt>
+      <dd class="amount {{#data.allocated_negative}}text-danger{{/data.allocated_negative}}">{{data.allocated}}</dd>
+    </div>
+  </dl>
+  {{#data.has_categories}}
+    <button class="cell" name="panel" value="transfer">
+      <svg aria-hidden="true"><use href="/static/icons.svg#transfer"/></svg>Move Money
+    </button>
+  {{/data.has_categories}}
+</section>
+{{#data.paused}}<p class="footnote text-danger">A scheduled amount would exceed the balance limit. Edit the paused schedule to resume it.</p>{{/data.paused}}
