@@ -1,0 +1,37 @@
+-module(simple_ledger).
+-behaviour(zev_app).
+-export([routes/0, config/0, database/0, children/0]).
+
+routes() ->
+    zev_web:group([zev:browser()], [
+        {get, ~"/", fun ledger_web:home/1},
+        {get, ~"/login", fun ledger_auth:login/1},
+        {post, ~"/login", fun ledger_auth:login/1},
+        {get, ~"/register", fun ledger_auth:register/1},
+        {post, ~"/register", fun ledger_auth:register/1},
+        {get, ~"/recover", fun ledger_auth:recover/1},
+        {post, ~"/recover", fun ledger_auth:recover/1},
+        {get, ~"/recovery-key", fun ledger_auth:key/1},
+        {post, ~"/recovery-key", fun ledger_auth:key/1},
+        {post, ~"/logout", fun ledger_auth:logout/1}
+    ]) ++ zev_web:group([zev:browser(#{errors => json})], [
+        {post, ~"/password", fun ledger_auth:password/1},
+        {post, ~"/main", fun(C) -> ledger_web:change(main, C) end},
+        {post, ~"/categories", fun(C) -> ledger_web:change(create, C) end},
+        {post, ~"/categories/:id", fun(C) -> ledger_web:change(edit, C) end},
+        {post, ~"/categories/:id/delete", fun(C) -> ledger_web:change(delete, C) end},
+        {post, ~"/transfer", fun(C) -> ledger_web:change(transfer, C) end}
+    ]).
+
+config() ->
+    #{ip => {127, 0, 0, 1},
+      sessions => #{store => memory, origin => development},
+      views => #{layout => ~"layouts/site"}, error_handler => #{404 => ~"404"}}.
+
+database() ->
+    {zev_store, #{models => [ledger_account, ledger_category],
+                  database => os:getenv("ZEV_DATABASE", "data/ledger.sqlite3")}}.
+
+children() ->
+    {zev_store, Options} = database(),
+    [zev_pool:child_spec(ledger_db, Options)].

@@ -1,0 +1,15 @@
+<section class="welcome">
+  <div class="auth">
+    <img class="app-icon" src="/static/wallet.svg" width="96" height="96" alt="">
+    <h1>Save Your Recovery Key</h1>
+    <p class="subtitle">Save this key before continuing. You’ll need it to reset a forgotten password.</p>
+    <div class="group key-box">
+      <code id="key">{{data.key}}</code>
+      <button type="button" id="copy"><svg aria-hidden="true"><use href="/static/icons.svg#copy"/></svg><span>Copy Key</span></button>
+    </div>
+    <form method="post" action="/recovery-key">
+      <input type="hidden" name="csrf" value="{{state.csrf}}">
+      <button type="submit" class="primary">Continue to Ledger</button>
+    </form>
+  </div>
+</section>

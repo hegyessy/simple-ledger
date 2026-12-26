@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 580" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="far" x1="0" x2=".82" y1=".2" y2=".12">
+      <stop stop-color="#c2ddff"/><stop offset=".46" stop-color="#e1f2ff"/><stop offset="1" stop-color="#c3e7ff"/>
+    </linearGradient>
+    <linearGradient id="east" x1=".22" x2=".95" y1=".63" y2=".2">
+      <stop stop-color="#f0faff"/><stop offset=".54" stop-color="#a9deff"/><stop offset="1" stop-color="#81b6ff"/>
+    </linearGradient>
+    <linearGradient id="crest" x1=".35" x2=".78" y1=".55" y2="1">
+      <stop stop-color="#8ebaff"/><stop offset=".55" stop-color="#78c7ff"/><stop offset="1" stop-color="#c0f4ff"/>
+    </linearGradient>
+    <linearGradient id="swell" x1="0" x2=".92" y1="1" y2=".42">
+      <stop stop-color="#396efa"/><stop offset=".6" stop-color="#62baff"/><stop offset="1" stop-color="#59b6ff" stop-opacity=".15"/>
+    </linearGradient>
+    <linearGradient id="lower" x1=".46" x2=".96" y1=".9" y2=".25">
+      <stop stop-color="#98dfff"/><stop offset=".62" stop-color="#58adff"/><stop offset="1" stop-color="#477cf7"/>
+    </linearGradient>
+    <linearGradient id="mist" x1=".44" y1="0" x2=".48" y2="1">
+      <stop stop-color="white" stop-opacity=".87"/><stop offset=".7" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#far)" d="M-20 10C205 46 300 360 745 359S1260 251 1460 113V600H-20Z"/>
+  <path fill="url(#east)" d="M-20 415C310 256 630 448 958 318 1200 222 1322 19 1460 0V600H-20Z"/>
+  <path fill="url(#crest)" d="M-20 116C252 187 330 446 767 436 1159 425 1330 190 1460 157V600H-20Z"/>
+  <path fill="url(#swell)" d="M-20 202C263 255 382 586 928 506 1114 479 1255 359 1460 333V600H-20Z"/>
+  <path fill="url(#lower)" d="M388 600C770 600 985 535 1198 389 1280 333 1374 272 1460 261V600Z"/>
+  <path fill="url(#mist)" d="M0 0H1440V580H0Z"/>
+</svg>

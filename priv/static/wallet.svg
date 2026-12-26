@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="blue" x1=".3" x2=".62" y2="1">
+      <stop stop-color="#48c8ff"/><stop offset=".47" stop-color="#1588ff"/><stop offset="1" stop-color="#0555ee"/>
+    </linearGradient>
+    <linearGradient id="back" x1="0" y1="0" x2=".65" y2="1">
+      <stop stop-color="#064499"/><stop offset="1" stop-color="#053891"/>
+    </linearGradient>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#deedff"/>
+    </linearGradient>
+    <linearGradient id="rim" x1=".5" x2=".5" y2="1">
+      <stop stop-color="white" stop-opacity=".55"/><stop offset=".6" stop-color="white" stop-opacity="0"/><stop offset="1" stop-color="#0049cd" stop-opacity=".5"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-40%" width="160%" height="200%">
+      <feDropShadow dy="4" dx="0" stdDeviation="4" flood-color="#053597" flood-opacity=".38"/>
+    </filter>
+    <path id="tile" d="M45 1H83C100 1 109 3 117 11S127 28 127 45V83C127 100 125 109 117 117S100 127 83 127H45C28 127 19 125 11 117S1 100 1 83V45C1 28 3 19 11 11S28 1 45 1Z"/>
+  </defs>
+  <use href="#tile" fill="url(#blue)" stroke="url(#rim)" stroke-width="1.6"/>
+  <g filter="url(#shadow)">
+    <path d="M21 50Q21 41 31 38L78 24Q87 21 88 31L91 53H21Z" fill="url(#back)"/>
+    <rect x="29" y="33" width="68" height="45" rx="6" transform="rotate(-13 63 55)" fill="#6df1ca" stroke="#adffdd" stroke-width="1.5"/>
+    <rect x="34" y="39" width="68" height="45" rx="6" transform="rotate(-6 68 61)" fill="#91caff" stroke="#d6f3ff" stroke-width="1.5"/>
+    <path d="M21 48Q21 54 30 54H98Q106 54 106 63V89Q106 101 94 101H33Q21 101 21 89Z" fill="#c0dafe"/>
+    <path d="M21 47Q21 51 30 51H97Q106 51 106 61V88Q106 98 95 98H33Q21 98 21 87Z" fill="url(#paper)"/>
+    <path d="M108 64H90a11 11 0 0 0 0 22h18Q111 86 111 83V67Q111 64 108 64Z" fill="#1276fa"/>
+    <circle cx="91" cy="75" r="4" fill="white"/>
+  </g>
+</svg>

@@ -1,0 +1,48 @@
+<section class="welcome">
+  <div class="auth">
+    <img class="app-icon" src="/static/wallet.svg" width="96" height="96" alt="">
+    {{#data.login}}
+      <h1>Simple Ledger</h1>
+      <p class="subtitle">Sign in to your account</p>
+    {{/data.login}}
+    {{#data.register}}
+      <h1>Create Account</h1>
+      <p class="subtitle">Get started with Simple Ledger</p>
+    {{/data.register}}
+    {{#data.recover}}
+      <h1>Reset Password</h1>
+      <p class="subtitle">Enter your email and recovery key to choose a new password.</p>
+    {{/data.recover}}
+    <form method="post" action="/{{data.action}}" class="auth-form">
+      <input type="hidden" name="csrf" value="{{state.csrf}}">
+      <div class="group">
+        <label class="input-row">
+          <svg aria-hidden="true"><use href="/static/icons.svg#mail"/></svg>
+          <input placeholder="Email" aria-label="Email" type="email" name="email" value="{{data.email}}"
+                 autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required>
+        </label>
+        {{#data.recover}}
+          <label class="input-row">
+            <svg aria-hidden="true"><use href="/static/icons.svg#key"/></svg>
+            <input placeholder="Recovery key" aria-label="Recovery key" name="key" autocomplete="off" spellcheck="false" maxlength="64" required>
+          </label>
+        {{/data.recover}}
+        <div class="input-row">
+          <svg aria-hidden="true"><use href="/static/icons.svg#lock"/></svg>
+          {{#data.login}}<input placeholder="Password" aria-label="Password" type="password" name="password" autocomplete="current-password" required>{{/data.login}}
+          {{^data.login}}<input placeholder="{{#data.recover}}New password{{/data.recover}}{{^data.recover}}Password{{/data.recover}}" aria-label="New password" type="password" name="password" autocomplete="new-password" minlength="8" required>{{/data.login}}
+          <button type="button" class="show-password" aria-label="Show password"><svg aria-hidden="true"><use href="/static/icons.svg#eye"/></svg></button>
+        </div>
+      </div>
+      {{#data.login}}<a class="forgot" href="/recover">Forgot Password?</a>{{/data.login}}
+      {{^data.login}}<p class="hint">Use at least 8 characters.</p>{{/data.login}}
+      {{#data.error}}<p class="error" role="alert">{{data.error}}</p>{{/data.error}}
+      <button class="primary" type="submit">{{#data.login}}Sign In{{/data.login}}{{#data.register}}Create Account{{/data.register}}{{#data.recover}}Reset Password{{/data.recover}}</button>
+    </form>
+    <div class="switch">
+      {{#data.login}}Don’t have an account? <a href="/register">Create Account</a>{{/data.login}}
+      {{#data.register}}Already have an account? <a href="/login">Sign In</a>{{/data.register}}
+      {{#data.recover}}<a href="/login">Back to Sign In</a>{{/data.recover}}
+    </div>
+  </div>
+</section>
