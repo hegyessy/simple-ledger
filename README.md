@@ -25,6 +25,8 @@ The first build downloads and verifies the standalone Tailwind compiler. With `z
 
 Shared colors, gradients, shadows and base styles live in `assets/tailwind.css`. Zev generates `priv/static/built/tailwind.css` automatically.
 
+`src/ledger_live.erl` renders `ledger/body.mustache` and handles ledger forms and previews. Account and password changes use ordinary HTTP forms. Restart Zev after changing dependencies, routes or build settings.
+
 ## Use the ledger
 
 1. Choose **Create Account**, enter an email and password, and save the recovery key.

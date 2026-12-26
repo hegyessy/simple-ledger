@@ -16,7 +16,8 @@
     {{/data.recover}}
     <form method="post" action="/{{data.action}}">
       <input type="hidden" name="csrf" value="{{state.csrf}}">
-      <div class="overflow-hidden rounded-[18px] bg-panel shadow-auth focus-within:ring-3 focus-within:ring-[#1481ff44] [--inset:54px]">
+      <div class="overflow-hidden rounded-[18px] bg-panel shadow-auth focus-within:ring-3 focus-within:ring-[#1481ff44] [--inset:54px]
+                  [&_input]:h-full [&_input]:min-w-0 [&_input]:flex-1 [&_input]:text-ink [&_input]:outline-none">
         <label class="relative flex h-[57px] items-center gap-3.5 px-[18px] text-placeholder row-divider focus-within:[&>svg]:text-blue">
           <svg aria-hidden="true"><use href="/static/icons.svg#mail"/></svg>
           <input placeholder="Email" aria-label="Email" type="email" name="email" value="{{data.email}}"

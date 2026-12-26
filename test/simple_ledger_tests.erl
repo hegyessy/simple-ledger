@@ -91,6 +91,23 @@ ownership_test() ->
         ?assertEqual({error, unauthorized}, ledger:read(Db, undefined))
     end).
 
+live_preview_test() ->
+    Row = #{id => 7, name => ~"Food", cents => 2500, icon => ~"cart"},
+    Ledger = #{main => 7500, categories => [Row]},
+    Initial = #{ledger => Ledger, sheet => #{}},
+    {ok, Editor} = ledger_live:handle_event(~"open", #{~"edit" => ~"7"}, Initial),
+    {ok, Lower} = ledger_live:handle_event(~"allocation", #{~"amount" => ~"20.01"}, Editor),
+    ?assertMatch(#{sheet := #{note := ~"$4.99 back to Main. Main will have $79.99."}}, Lower),
+    {ok, Over} = ledger_live:handle_event(~"allocation", #{~"amount" => ~"100.01"}, Editor),
+    ?assertMatch(#{sheet := #{note := ~"You can allocate up to $100.00 to this category."}}, Over),
+    {ok, Transfer} = ledger_live:handle_event(~"open", #{~"panel" => ~"transfer"}, Initial),
+    Fields = #{~"category" => ~"7", ~"direction" => ~"to_main", ~"amount" => ~".01"},
+    {ok, Preview} = ledger_live:handle_event(~"preview", Fields, Transfer),
+    ?assertMatch(#{ledger := Ledger, sheet := #{note :=
+        ~"After transfer, Main will have $75.01 and Food will have $24.99."}}, Preview),
+    ?assertEqual({ok, Transfer},
+        ledger_live:handle_event(~"preview", Fields#{~"category" := ~"8"}, Transfer)).
+
 pages_test() ->
     zev_test:with_app(simple_ledger, #{}, fun(C) ->
         {#{status := 303, headers := #{~"location" := ~"/login"}}, C1} = zev_test:get(C, ~"/"),
@@ -112,11 +129,28 @@ account_flow() ->
     {ok, Pool} = zev_pool:start_link(ledger_db, fun() -> Options#{database => File} end),
     try
         wait_for_database(100),
+        live_access_during_read(),
         zev_test:with_app(simple_ledger, #{}, fun journey/1)
     after
         gen_server:stop(Pool),
         file:delete(File)
     end.
+
+live_access_during_read() ->
+    {ok, Identity, _} = ledger_account:create(~"access@ledger.test", ~"test password"),
+    Ctx = #{zev_session => #{snapshot => #{data => #{identity => Identity}}}},
+    Parent = self(),
+    Reader = spawn_link(fun() ->
+        zev_pool:run(ledger_db, fun(_) ->
+            Parent ! {reading, self()},
+            timer:sleep(15)
+        end)
+    end),
+    receive {reading, Reader} -> ok after 1000 -> error(reader_timeout) end,
+    ?assert(ledger_live:authorized(Ctx)),
+    {Id, Generation} = Identity,
+    Stale = #{zev_session => #{snapshot => #{data => #{identity => {Id, Generation + 1}}}}},
+    ?assertNot(ledger_live:authorized(Stale)).
 
 wait_for_database(0) -> error(database_timeout);
 wait_for_database(N) ->

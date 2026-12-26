@@ -1,0 +1,16 @@
+<form id="open-sheet" method="post" data-zev-submit="open">
+  {{> ledger/balance-card}}
+  {{> ledger/summary}}
+  {{> ledger/categories}}
+</form>
+
+{{> dialogs/balance}}
+{{#data.editor}}
+  {{> dialogs/category}}
+  {{#data.editor.id}}
+    {{> dialogs/delete-category}}
+  {{/data.editor.id}}
+{{/data.editor}}
+{{#data.transfer}}
+  {{> dialogs/transfer}}
+{{/data.transfer}}

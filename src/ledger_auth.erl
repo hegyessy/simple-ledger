@@ -48,10 +48,15 @@ message(_) -> {503, ~"Couldn’t access your account. Please try again."}.
 password(#{state := #{form := Fields}} = Ctx) ->
     Result = ledger_account:change_password(zev_session:get(identity, Ctx, undefined),
         field(~"current", Fields), field(~"password", Fields)),
-    case Result of
-        {ok, Identity, Key} ->
+    case {Result, maps:get(~"response", Fields, undefined)} of
+        {{ok, Identity, Key}, ~"page"} ->
+            with_key(Identity, Key, zev_http:redirect(~"/recovery-key"));
+        {{error, Reason}, ~"page"} ->
+            {_, Message} = ledger_web:message(Reason),
+            zev_session:put(password_error, Message, zev_http:redirect(~"/"));
+        {{ok, Identity, Key}, _} ->
             with_key(Identity, Key, zev_http:json(#{location => ~"/recovery-key"}));
-        {error, Reason} -> ledger_web:error_response(Reason)
+        {{error, Reason}, _} -> ledger_web:error_response(Reason)
     end;
 password(_) -> ledger_web:error_response(unauthorized).
 

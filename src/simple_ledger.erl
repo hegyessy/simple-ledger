@@ -3,8 +3,9 @@
 -export([routes/0, config/0, database/0, children/0]).
 
 routes() ->
-    zev_web:group([zev:browser()], [
-        {get, ~"/", fun ledger_web:home/1},
+    Ledger = #{~"ledger" => #{module => ledger_live, authorize => fun ledger_live:authorized/1}},
+    Home = zev_live:components(Ledger, [{get, ~"/", fun ledger_web:home/1}]),
+    zev_web:group([zev:browser()], Home ++ [
         {get, ~"/login", fun ledger_auth:login/1},
         {post, ~"/login", fun ledger_auth:login/1},
         {get, ~"/register", fun ledger_auth:register/1},
@@ -24,7 +25,7 @@ routes() ->
     ]).
 
 config() ->
-    #{ip => {127, 0, 0, 1},
+    #{static => #{include => [fun zev_live:assets/0]}, ip => {127, 0, 0, 1},
       sessions => #{store => memory, origin => development},
       views => #{layout => ~"layouts/site"}, error_handler => #{404 => ~"404"}}.
 

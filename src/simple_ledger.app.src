@@ -3,6 +3,6 @@
     {vsn, "0.1.0"},
     {modules, []},
     {registered, []},
-    {applications, [kernel, stdlib, crypto, zev, zev_session, zev_csrf, zev_store, zev_sqlite]},
+    {applications, [kernel, stdlib, crypto, zev, zev_session, zev_csrf, zev_live, zev_store, zev_sqlite]},
     {mod, {zev_application, simple_ledger}}
 ]}.

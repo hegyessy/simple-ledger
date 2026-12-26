@@ -3,7 +3,7 @@
   <h3 class="mt-[13px] text-[20px] tracking-[-.03em]">No Categories Yet</h3>
   {{#data.funded}}<p class="mx-auto mt-[5px] mb-2.5 max-w-[340px] text-[16px] text-balance text-secondary">Set aside money for groceries, rent, or anything else.</p>{{/data.funded}}
   {{^data.funded}}<p class="mx-auto mt-[5px] mb-2.5 max-w-[340px] text-[16px] text-balance text-secondary">Set your main balance, then divide it into categories.</p>{{/data.funded}}
-  <button type="button" data-new class="p-2.5 [&_svg]:w-[18px]">
+  <button type="submit" name="panel" value="new" class="p-2.5 [&_svg]:w-[18px]">
     <svg aria-hidden="true"><use href="/static/icons.svg#plus"/></svg> Add Category
   </button>
 </div>

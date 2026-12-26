@@ -1,33 +1,33 @@
 -module(ledger_web).
--export([home/1, change/2, error_response/1]).
+-export([home/1, change/2, error_response/1, message/1, read/1, save/3]).
 
 home(Ctx) ->
     case zev_session:get(identity, Ctx, undefined) of
         undefined -> zev_http:redirect(~"/login");
         Identity ->
-            case zev_pool:run(ledger_db, fun(Db) -> ledger:read(Db, Identity) end) of
-                {ok, State} -> zev:render(Ctx, ~"home", presentation(State));
+            case read(Identity) of
+                {ok, State} ->
+                    Error = zev_session:get(password_error, Ctx, false),
+                    Page = zev:render(Ctx#{ledger => State}, ~"home",
+                                      #{email => maps:get(email, State), password_error => Error}),
+                    case Error of
+                        false -> Page;
+                        _ -> zev_session:delete(password_error, Page)
+                    end;
                 {error, unauthorized} -> ledger_auth:logout(Ctx);
                 _ -> zev:render(Ctx, 503, ~"unavailable", #{})
             end
     end.
 
-presentation(#{main := Main, categories := Rows} = State) ->
-    Sum = lists:sum([N || #{cents := N} <- Rows]),
-    State#{main_display => ledger_money:display(Main),
-           main_value => ledger_money:decimal(Main),
-           allocated => ledger_money:display(Sum),
-           total => ledger_money:display(Main + Sum),
-           funded => Main > 0, has_categories => Rows =/= [],
-           icons => [#{value => I, label => string:titlecase(I)} || I <- ledger_category:icons()],
-           categories => [R#{display => ledger_money:display(N),
-                              value => ledger_money:decimal(N)} || #{cents := N} = R <- Rows]}.
+read(Identity) ->
+    zev_pool:run(ledger_db, fun(Db) -> ledger:read(Db, Identity) end).
+
+save(Identity, Action, Fields) ->
+    zev_pool:run(ledger_db, fun(Db) -> ledger:change(Db, Identity, Action, Fields) end).
 
 change(Action, #{state := #{form := Form}, params := Params} = Ctx) ->
     Identity = zev_session:get(identity, Ctx, undefined),
-    case zev_pool:run(ledger_db, fun(Db) ->
-        ledger:change(Db, Identity, Action, maps:merge(Form, Params))
-    end) of
+    case save(Identity, Action, maps:merge(Form, Params)) of
         ok -> zev_http:json(#{ok => true});
         {error, Reason} -> error_response(Reason)
     end;

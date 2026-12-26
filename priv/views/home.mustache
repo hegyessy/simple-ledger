@@ -1,13 +1,7 @@
-<div class="m-auto w-[min(100%-36px,620px)] pt-[max(5.8vh,32px)] pb-[max(40px,env(safe-area-inset-bottom))] mobile:pt-[max(27px,env(safe-area-inset-top))]" data-main="{{data.main}}">
+<div class="m-auto w-[min(100%-36px,620px)] pt-[max(5.8vh,32px)] pb-[max(40px,env(safe-area-inset-bottom))] mobile:pt-[max(27px,env(safe-area-inset-top))]">
   {{> ledger/header}}
-  {{> ledger/balance-card}}
-  {{> ledger/summary}}
-  {{> ledger/categories}}
-
-  {{> dialogs/balance}}
-  {{> dialogs/category}}
-  {{> dialogs/delete-category}}
-  {{> dialogs/transfer}}
+  {{{live.ledger}}}
   {{> dialogs/account}}
   {{> dialogs/password}}
 </div>
+<script defer src="{{#asset}}zev-live.js{{/asset}}"></script>
