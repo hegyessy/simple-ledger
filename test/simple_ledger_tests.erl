@@ -152,8 +152,32 @@ live_access_during_read() ->
     receive {reading, Reader} -> ok after 1000 -> error(reader_timeout) end,
     ?assert(ledger_live:authorized(Ctx)),
     {Id, Generation} = Identity,
-    Stale = #{zev_session => #{snapshot => #{data => #{identity => {Id, Generation + 1}}}}},
-    ?assertNot(ledger_live:authorized(Stale)).
+    Next = #{zev_session => #{snapshot => #{data => #{identity => {Id, Generation + 1}}}}},
+    ?assertNot(ledger_live:authorized(Next)),
+
+    %% Revoke the actual session while its access check is waiting for us.
+    Ref = make_ref(),
+    Watch = fun
+        (idle, {in, {'$gen_call', {Pid, _}, {wait, _}}}, _) -> Parent ! Ref, Pid;
+        (Pid, {in, {released, _, _, {Pid, _}}}, _) -> Parent ! {released, Ref}, done;
+        (State, _, _) -> State
+    end,
+    ok = sys:install(ledger_db, {Watch, idle}),
+    try
+        ok = zev_pool:run(ledger_db, fun(Db) ->
+            {ok, Row} = ledger_account:current(Db, Identity),
+            spawn_link(fun() -> Parent ! {Ref, ledger_live:authorized(Ctx)} end),
+            receive Ref -> ok after 1000 -> error(expected_wait) end,
+            {ok, _} = zev_store:update(Db, Row, #{generation => Generation + 1}),
+            ok
+        end),
+        %% Verify the check acquired and released a connection before denying access.
+        receive {released, Ref} -> ok after 1000 -> error(expected_checkout) end,
+        receive {Ref, Allowed} -> ?assertNot(Allowed) after 1000 -> error(expected_denial) end
+    after
+        sys:remove(ledger_db, Watch)
+    end,
+    ?assert(ledger_live:authorized(Next)).
 
 wait_for_database(0) -> error(database_timeout);
 wait_for_database(N) ->

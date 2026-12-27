@@ -3,15 +3,11 @@
 -export([authorized/1, mount/1, render/1, handle_event/3]).
 
 authorized(Ctx) ->
-    authorized(zev_session:get(identity, Ctx, undefined), 5).
-
-%% A transiently busy pool during a live access check would end the stream.
-authorized(Identity, Retries) ->
-    case zev_pool:run(ledger_db, fun(Db) -> ledger_account:current(Db, Identity) end) of
+    Identity = zev_session:get(identity, Ctx, undefined),
+    case zev_pool:run(ledger_db, #{wait => 50}, fun(Db) ->
+        ledger_account:current(Db, Identity)
+    end) of
         {ok, _} -> true;
-        {error, busy} when Retries > 0 ->
-            timer:sleep(10),
-            authorized(Identity, Retries - 1);
         _ -> false
     end.
 
