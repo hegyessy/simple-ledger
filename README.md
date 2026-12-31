@@ -1,10 +1,10 @@
 # Simple Ledger
 
-An iOS-style web app built with Ze'ev 0.9.0 and SQLite. Track bank balances manually in US dollars and set money aside in shared categories. The app never connects to a bank.
+An iOS-style web app built with Ze'ev 0.11 and SQLite. Track bank balances manually in US dollars and set money aside in shared categories. The app never connects to a bank.
 
 ## Run locally
 
-Use the installed `zev` launcher with Erlang/OTP 28, rebar3, Git and a C compiler. A fresh dependency download also needs SSH access to `git@github.com:hegyessy/zev.git`.
+Use the installed `zev` launcher with Erlang/OTP 28, rebar3, Git and a C compiler.
 
 For a fresh checkout or an upgrade, run these commands from the project root with the server stopped. Back up existing data first with `zev db backup data/backup --offline` using a new backup folder.
 
