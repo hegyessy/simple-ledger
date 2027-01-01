@@ -38,5 +38,6 @@ database() ->
                   database => os:getenv("ZEV_DATABASE", "data/ledger.sqlite3")}}.
 
 children() ->
+    ok = ledger_signup:warn_if_closed(),
     {zev_store, Options} = database(),
     [zev_pool:child_spec(ledger_db, Options)].

@@ -1,5 +1,5 @@
 -module(ledger_signup).
--export([access/0, check/2]).
+-export([access/0, check/2, warn_if_closed/0]).
 
 %% Every code allowed here must survive the form's single-line, 128-character input.
 -define(CODE, ~S"^[ -~]{16,128}\z").
@@ -13,11 +13,16 @@ access() ->
             Code = string:trim(setting("SIGNUP_CODE")),
             case {emails(setting("SIGNUP_EMAILS")), re:run(Code, ?CODE, [{capture, none}])} of
                 {[_ | _] = Emails, match} -> {invite, Emails, Code};
-                _ ->
-                    logger:warning("Sign-up is closed. Set SIGNUP_EMAILS and a SIGNUP_CODE "
-                                   "of 16 to 128 plain characters."),
-                    closed
+                _ -> closed
             end
+    end.
+
+-spec warn_if_closed() -> ok.
+warn_if_closed() ->
+    case access() of
+        closed -> logger:warning("Sign-up is closed. Set SIGNUP_EMAILS and a SIGNUP_CODE "
+                                 "of 16 to 128 plain characters.");
+        _ -> ok
     end.
 
 -spec check(Email :: binary(), Code :: binary()) -> ok | {error, not_invited | signup_closed}.
