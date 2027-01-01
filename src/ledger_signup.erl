@@ -1,27 +1,31 @@
 -module(ledger_signup).
--export([invite_only/0, check/2]).
+-export([access/0, check/2]).
 
 %% Every code allowed here must survive the form's single-line, 128-character input.
 -define(CODE, ~S"^[ -~]{16,128}\z").
 
 %% Only `zev server` sets this flag, so a release is invite-only by default.
--spec invite_only() -> boolean().
-invite_only() ->
-    application:get_env(zev, development_server, false) =/= true.
-
--spec check(Email :: binary(), Code :: binary()) -> ok | {error, not_invited | signup_closed}.
-check(Email, Code) ->
-    case invite_only() of
-        false -> ok;
-        true ->
-            Expected = string:trim(setting("SIGNUP_CODE")),
-            case {emails(setting("SIGNUP_EMAILS")), re:run(Expected, ?CODE, [{capture, none}])} of
-                {[_ | _] = Emails, match} -> invited(Email, Code, Emails, Expected);
+-spec access() -> open | closed | {invite, Emails :: [binary()], Code :: binary()}.
+access() ->
+    case application:get_env(zev, development_server, false) of
+        true -> open;
+        _ ->
+            Code = string:trim(setting("SIGNUP_CODE")),
+            case {emails(setting("SIGNUP_EMAILS")), re:run(Code, ?CODE, [{capture, none}])} of
+                {[_ | _] = Emails, match} -> {invite, Emails, Code};
                 _ ->
                     logger:warning("Sign-up is closed. Set SIGNUP_EMAILS and a SIGNUP_CODE "
                                    "of 16 to 128 plain characters."),
-                    {error, signup_closed}
+                    closed
             end
+    end.
+
+-spec check(Email :: binary(), Code :: binary()) -> ok | {error, not_invited | signup_closed}.
+check(Email, Code) ->
+    case access() of
+        open -> ok;
+        closed -> {error, signup_closed};
+        {invite, Emails, Expected} -> invited(Email, Code, Emails, Expected)
     end.
 
 invited(Email, Code, Emails, Expected) ->

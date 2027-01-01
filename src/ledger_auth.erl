@@ -42,8 +42,9 @@ field(Name, Fields) ->
     end.
 
 page(Ctx, Mode, Status, Data) ->
+    Access = case Mode of register -> ledger_signup:access(); _ -> open end,
     zev:render(Ctx, Status, ~"auth", Data#{Mode => true, action => atom_to_binary(Mode),
-        invite => Mode =:= register andalso ledger_signup:invite_only()}).
+        invite => is_tuple(Access), closed => Access =:= closed}).
 
 message(wrong_login) -> {422, ~"The email or password is incorrect."};
 message(not_invited) -> {422, ~"Sign-up is by invitation only. Check your email and invitation code."};

@@ -117,7 +117,12 @@ pages_test() ->
         {Page, C2} = zev_test:get(C1, ~"/login"),
         Login = zev_test:form(Page, ~"/login"),
         {#{status := 403}, _} = zev_test:submit(C2, Login, #{~"csrf" => ~"bad"}),
-        {#{status := 404}, _} = zev_test:get(C2, ~"/missing")
+        {#{status := 404}, _} = zev_test:get(C2, ~"/missing"),
+        with_invites("", "", fun() ->
+            {#{status := 200} = Closed, _} = zev_test:get(C2, ~"/register"),
+            ?assertNotEqual(nomatch, binary:match(zev_test:body(Closed), ~"Sign-up is closed")),
+            ?assertEqual(nomatch, binary:match(zev_test:body(Closed), ~"<form"))
+        end)
     end).
 
 signup_test() ->
