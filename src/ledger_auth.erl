@@ -29,9 +29,9 @@ screen(Mode, Ctx) ->
     end.
 
 create(Email, Password, Code) ->
-    case ledger_signup:allowed(Email, Code) of
-        true -> ledger_account:create(Email, Password);
-        false -> {error, not_invited}
+    maybe
+        ok ?= ledger_signup:check(Email, Code),
+        ledger_account:create(Email, Password)
     end.
 
 field(Name, Fields) ->
@@ -47,6 +47,7 @@ page(Ctx, Mode, Status, Data) ->
 
 message(wrong_login) -> {422, ~"The email or password is incorrect."};
 message(not_invited) -> {422, ~"Sign-up is by invitation only. Check your email and invitation code."};
+message(signup_closed) -> {503, ~"Sign-up is closed right now."};
 message(invalid_email) -> {422, ~"Enter a valid email address."};
 message(unique) -> {422, ~"This email is already registered. Try signing in."};
 message(weak_password) -> {422, ~"Use at least 8 characters for your password."};

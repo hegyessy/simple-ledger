@@ -123,14 +123,15 @@ pages_test() ->
 signup_test() ->
     Code = ~"test invitation code",
     with_invites("you@ledger.test, Friend@Ledger.test", "test invitation code", fun() ->
-        ?assert(ledger_signup:allowed(~"you@ledger.test", Code)),
-        ?assert(ledger_signup:allowed(~" FRIEND@ledger.test", ~" test invitation code ")),
-        [?assertNot(ledger_signup:allowed(Email, Given)) || {Email, Given} <- [
+        ?assertEqual(ok, ledger_signup:check(~"you@ledger.test", Code)),
+        ?assertEqual(ok, ledger_signup:check(~" FRIEND@ledger.test", ~" test invitation code ")),
+        [?assertEqual({error, not_invited}, ledger_signup:check(Email, Given)) || {Email, Given} <- [
             {~"stranger@ledger.test", Code}, {~"you@ledger.test", ~"wrong"},
             {~"you@ledger.test", <<>>}, {~"stranger,you@ledger.test", Code}, {<<>>, Code}]]
     end),
     [with_invites(Emails, Given, fun() ->
-        ?assertNot(ledger_signup:allowed(~"you@ledger.test", unicode:characters_to_binary(Given)))
+        ?assertEqual({error, signup_closed},
+                     ledger_signup:check(~"you@ledger.test", unicode:characters_to_binary(Given)))
      end) || {Emails, Given} <- [{"", "test invitation code"}, {"you@ledger.test", ""},
                                  {"you@ledger.test", "short"},
                                  {"you@ledger.test", lists:duplicate(129, $a)}]].

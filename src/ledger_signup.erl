@@ -1,5 +1,5 @@
 -module(ledger_signup).
--export([invite_only/0, allowed/2]).
+-export([invite_only/0, check/2]).
 
 %% The form and ledger_auth:field/2 must accept the longest code allowed here.
 -define(MIN_CODE_BYTES, 16).
@@ -10,10 +10,10 @@
 invite_only() ->
     application:get_env(zev, development_server, false) =/= true.
 
--spec allowed(Email :: binary(), Code :: binary()) -> boolean().
-allowed(Email, Code) ->
+-spec check(Email :: binary(), Code :: binary()) -> ok | {error, not_invited | signup_closed}.
+check(Email, Code) ->
     case invite_only() of
-        false -> true;
+        false -> ok;
         true -> invited(Email, Code, emails(setting("SIGNUP_EMAILS")), string:trim(setting("SIGNUP_CODE")))
     end.
 
@@ -24,11 +24,14 @@ invited(Email, Code, [_ | _] = Emails, Expected)
         _ -> false
     end,
     Matches = crypto:hash_equals(digest(Expected), digest(string:trim(Code))),
-    Listed and Matches;
+    case Listed and Matches of
+        true -> ok;
+        false -> {error, not_invited}
+    end;
 invited(_, _, _, _) ->
     logger:warning("Sign-up is closed. Set SIGNUP_EMAILS and a SIGNUP_CODE of ~B to ~B bytes.",
                    [?MIN_CODE_BYTES, ?MAX_CODE_BYTES]),
-    false.
+    {error, signup_closed}.
 
 emails(Text) ->
     [Address || Part <- binary:split(Text, ~",", [global]),
