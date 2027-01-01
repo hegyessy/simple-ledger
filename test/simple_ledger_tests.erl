@@ -134,7 +134,8 @@ signup_test() ->
                      ledger_signup:check(~"you@ledger.test", unicode:characters_to_binary(Given)))
      end) || {Emails, Given} <- [{"", "test invitation code"}, {"you@ledger.test", ""},
                                  {"you@ledger.test", "short"},
-                                 {"you@ledger.test", lists:duplicate(129, $a)}]].
+                                 {"you@ledger.test", lists:duplicate(129, $a)},
+                                 {"you@ledger.test", "test invitation\ncode"}]].
 
 with_invites(Emails, Code, Fun) ->
     Names = ["SIGNUP_EMAILS", "SIGNUP_CODE"],
