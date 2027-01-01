@@ -29,6 +29,12 @@
             <input placeholder="Recovery key" aria-label="Recovery key" name="key" autocomplete="off" spellcheck="false" maxlength="64" required>
           </label>
         {{/data.recover}}
+        {{#data.invite}}
+          <label class="relative flex h-[57px] items-center gap-3.5 px-[18px] text-placeholder row-divider focus-within:[&>svg]:text-blue">
+            <svg aria-hidden="true"><use href="/static/icons.svg#key"/></svg>
+            <input placeholder="Invitation code" aria-label="Invitation code" name="code" autocomplete="off" spellcheck="false" maxlength="128" required>
+          </label>
+        {{/data.invite}}
         <div class="relative flex h-[57px] items-center gap-3.5 px-[18px] text-placeholder row-divider focus-within:[&>svg]:text-blue">
           <svg aria-hidden="true"><use href="/static/icons.svg#lock"/></svg>
           {{#data.login}}<input placeholder="Password" aria-label="Password" type="password" name="password" autocomplete="current-password" required>{{/data.login}}

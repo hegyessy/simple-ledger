@@ -120,6 +120,32 @@ pages_test() ->
         {#{status := 404}, _} = zev_test:get(C2, ~"/missing")
     end).
 
+signup_test() ->
+    Code = ~"test invitation code",
+    with_invites("you@ledger.test, Friend@Ledger.test", "test invitation code", fun() ->
+        ?assert(ledger_signup:allowed(~"you@ledger.test", Code)),
+        ?assert(ledger_signup:allowed(~" FRIEND@ledger.test", ~" test invitation code ")),
+        [?assertNot(ledger_signup:allowed(Email, Given)) || {Email, Given} <- [
+            {~"stranger@ledger.test", Code}, {~"you@ledger.test", ~"wrong"},
+            {~"you@ledger.test", <<>>}, {~"stranger,you@ledger.test", Code}, {<<>>, Code}]]
+    end),
+    [with_invites(Emails, Given, fun() ->
+        ?assertNot(ledger_signup:allowed(~"you@ledger.test", unicode:characters_to_binary(Given)))
+     end) || {Emails, Given} <- [{"", "test invitation code"}, {"you@ledger.test", ""},
+                                 {"you@ledger.test", "short"}]].
+
+with_invites(Emails, Code, Fun) ->
+    Names = ["SIGNUP_EMAILS", "SIGNUP_CODE"],
+    Saved = [{Name, os:getenv(Name)} || Name <- Names],
+    [os:putenv(Name, Value) || {Name, Value} <- lists:zip(Names, [Emails, Code])],
+    try Fun()
+    after
+        [case Value of
+            false -> os:unsetenv(Name);
+            _ -> os:putenv(Name, Value)
+         end || {Name, Value} <- Saved]
+    end.
+
 account_flow_test_() -> {timeout, 15, fun account_flow/0}.
 
 account_flow() ->
@@ -133,7 +159,9 @@ account_flow() ->
     try
         wait_for_database(100),
         live_access_during_read(),
-        zev_test:with_app(simple_ledger, #{}, fun journey/1)
+        with_invites("local@ledger.test", "test invitation code", fun() ->
+            zev_test:with_app(simple_ledger, #{}, fun journey/1)
+        end)
     after
         gen_server:stop(Pool),
         file:delete(File)
@@ -189,7 +217,8 @@ wait_for_database(N) ->
 journey(C) ->
     Login = #{~"email" => ~"local@ledger.test", ~"password" => ~"test password"},
     {Register, C1} = zev_test:get(C, ~"/register"),
-    {Created, C2} = zev_test:submit(C1, zev_test:form(Register, ~"/register"), Login),
+    {Created, C2} = zev_test:submit(C1, zev_test:form(Register, ~"/register"),
+                                    Login#{~"code" => ~"test invitation code"}),
     ?assertNotEqual(zev_test:cookies(C1), zev_test:cookies(C2)),
     {KeyPage, C3} = zev_test:follow(C2, Created, 1),
     {match, [Key]} = re:run(zev_test:body(KeyPage), ~S'<code\b[^>]*\sid="key"[^>]*>([^<]+)</code>',
