@@ -46,7 +46,7 @@ invited(Email, Code, Emails, Expected) ->
 
 emails(Text) ->
     [Address || Part <- binary:split(Text, ~",", [global]),
-                {ok, Address} <- [ledger_account:address(Part)]].
+                {ok, Address} <- [ledger_account:address(string:trim(Part))]].
 
 %% hash_equals needs inputs of equal length.
 digest(Code) -> crypto:hash(sha256, Code).
