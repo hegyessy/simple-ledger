@@ -1,6 +1,6 @@
 # Simple Ledger
 
-An iOS-style web app built with Ze'ev 0.11 and SQLite. Track bank balances manually in US dollars and set money aside in shared categories. The app never connects to a bank.
+An iOS-style web app built with Ze'ev 0.15 and SQLite. Track bank balances manually in US dollars and set money aside in shared categories. The app never connects to a bank.
 
 ## Run locally
 
