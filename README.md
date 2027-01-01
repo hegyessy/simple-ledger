@@ -52,6 +52,16 @@ For every other Friday, choose **Every 2 weeks** and the first Friday. Weekly, m
 
 Opening or refreshing the ledger catches up missed dates using the server’s local calendar. Deposits precede transfers on the same day. Each posting, balance change and schedule advance commits together. Refresh a stale tab before editing. Individual balances are limited to ±$999,999,999.99. A schedule that would exceed the limit pauses until edited.
 
+## Invite-only sign-up
+
+Sign-up is open under `zev server` and invite-only everywhere else. A release needs these environment variables. Keep them out of the repository.
+
+- `APP_ORIGIN` is the exact address people open, such as `https://ledger.example.com`. A release won’t start without it.
+- `SIGNUP_EMAILS` lists the addresses that may register, separated by commas.
+- `SIGNUP_CODE` is a shared invitation code of 16 to 128 plain letters, numbers or symbols, without spaces. Create one with `openssl rand -hex 16` and send it privately. The app never verifies email addresses, so the code is what stops a stranger from claiming a listed one.
+
+If either `SIGNUP_` setting is missing or the code doesn’t fit those limits, nobody can register and the log says why at startup. Restart the app after changing them. Removing an address doesn’t affect an existing account.
+
 ## Local storage and recovery
 
 - The database is `data/ledger.sqlite3`. To choose another file, set `ZEV_DATABASE` to the same absolute path for setup and startup. Keep the database private. It contains balances, schedules, history, email addresses, salted password hashes and recovery key digests.

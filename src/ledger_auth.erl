@@ -12,7 +12,7 @@ screen(Mode, Ctx) ->
             Password = field(~"password", Fields),
             Result = case Mode of
                 login -> ledger_account:sign_in(Email, Password);
-                register -> ledger_account:create(Email, Password);
+                register -> create(Email, Password, field(~"code", Fields));
                 recover -> ledger_account:reset(Email, field(~"key", Fields), Password)
             end,
             case Result of
@@ -28,6 +28,12 @@ screen(Mode, Ctx) ->
         _ -> zev_http:redirect(~"/")
     end.
 
+create(Email, Password, Code) ->
+    maybe
+        ok ?= ledger_signup:check(Email, Code),
+        ledger_account:create(Email, Password)
+    end.
+
 field(Name, Fields) ->
     Value = maps:get(Name, Fields, <<>>),
     case byte_size(Value) =< 512 andalso zev_model:valid(text, Value) of
@@ -36,9 +42,13 @@ field(Name, Fields) ->
     end.
 
 page(Ctx, Mode, Status, Data) ->
-    zev:render(Ctx, Status, ~"auth", Data#{Mode => true, action => atom_to_binary(Mode)}).
+    Access = case Mode of register -> ledger_signup:access(); _ -> open end,
+    zev:render(Ctx, Status, ~"auth", Data#{Mode => true, action => atom_to_binary(Mode),
+        invite => is_tuple(Access), closed => Access =:= closed}).
 
 message(wrong_login) -> {422, ~"The email or password is incorrect."};
+message(not_invited) -> {422, ~"Sign-up is by invitation only. Check your email and invitation code."};
+message(signup_closed) -> {503, ~"Sign-up is closed right now."};
 message(invalid_email) -> {422, ~"Enter a valid email address."};
 message(unique) -> {422, ~"This email is already registered. Try signing in."};
 message(weak_password) -> {422, ~"Use at least 8 characters for your password."};

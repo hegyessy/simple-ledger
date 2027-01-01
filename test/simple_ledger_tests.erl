@@ -117,8 +117,43 @@ pages_test() ->
         {Page, C2} = zev_test:get(C1, ~"/login"),
         Login = zev_test:form(Page, ~"/login"),
         {#{status := 403}, _} = zev_test:submit(C2, Login, #{~"csrf" => ~"bad"}),
-        {#{status := 404}, _} = zev_test:get(C2, ~"/missing")
+        {#{status := 404}, _} = zev_test:get(C2, ~"/missing"),
+        with_invites("", "", fun() ->
+            {#{status := 200} = Closed, _} = zev_test:get(C2, ~"/register"),
+            ?assertNotEqual(nomatch, binary:match(zev_test:body(Closed), ~"Sign-up is closed")),
+            ?assertEqual(nomatch, binary:match(zev_test:body(Closed), ~"<form"))
+        end)
     end).
+
+signup_test() ->
+    Code = ~"test-invitation-code",
+    with_invites("you@ledger.test, Friend@Ledger.test", "test-invitation-code", fun() ->
+        ?assertEqual(ok, ledger_signup:check(~"you@ledger.test", Code)),
+        ?assertEqual(ok, ledger_signup:check(~" FRIEND@ledger.test", ~" test-invitation-code ")),
+        [?assertEqual({error, not_invited}, ledger_signup:check(Email, Given)) || {Email, Given} <- [
+            {~"stranger@ledger.test", Code}, {~"you@ledger.test", ~"wrong"},
+            {~"you@ledger.test", <<>>}, {~"stranger,you@ledger.test", Code}, {<<>>, Code}]]
+    end),
+    [with_invites(Emails, Given, fun() ->
+        ?assertEqual({error, signup_closed},
+                     ledger_signup:check(~"you@ledger.test", unicode:characters_to_binary(Given)))
+     end) || {Emails, Given} <- [{"", "test-invitation-code"}, {"you@ledger.test", ""},
+                                 {"you@ledger.test", "short"},
+                                 {"you@ledger.test", lists:duplicate(129, $a)},
+                                 {"you@ledger.test", "test-invitation\ncode"},
+                                 {"you@ledger.test", " test-invitation-code"}]].
+
+with_invites(Emails, Code, Fun) ->
+    Names = ["SIGNUP_EMAILS", "SIGNUP_CODE"],
+    Saved = [{Name, os:getenv(Name)} || Name <- Names],
+    [os:putenv(Name, Value) || {Name, Value} <- lists:zip(Names, [Emails, Code])],
+    try Fun()
+    after
+        [case Value of
+            false -> os:unsetenv(Name);
+            _ -> os:putenv(Name, Value)
+         end || {Name, Value} <- Saved]
+    end.
 
 account_flow_test_() -> {timeout, 15, fun account_flow/0}.
 
@@ -133,7 +168,9 @@ account_flow() ->
     try
         wait_for_database(100),
         live_access_during_read(),
-        zev_test:with_app(simple_ledger, #{}, fun journey/1)
+        with_invites("local@ledger.test", "test-invitation-code", fun() ->
+            zev_test:with_app(simple_ledger, #{}, fun journey/1)
+        end)
     after
         gen_server:stop(Pool),
         file:delete(File)
@@ -189,7 +226,10 @@ wait_for_database(N) ->
 journey(C) ->
     Login = #{~"email" => ~"local@ledger.test", ~"password" => ~"test password"},
     {Register, C1} = zev_test:get(C, ~"/register"),
-    {Created, C2} = zev_test:submit(C1, zev_test:form(Register, ~"/register"), Login),
+    {#{status := 422}, Refused} = zev_test:submit(C1, zev_test:form(Register, ~"/register"), Login),
+    {#{status := 303, headers := #{~"location" := ~"/login"}}, _} = zev_test:get(Refused, ~"/"),
+    {Created, C2} = zev_test:submit(C1, zev_test:form(Register, ~"/register"),
+                                    Login#{~"code" => ~"test-invitation-code"}),
     ?assertNotEqual(zev_test:cookies(C1), zev_test:cookies(C2)),
     {KeyPage, C3} = zev_test:follow(C2, Created, 1),
     {match, [Key]} = re:run(zev_test:body(KeyPage), ~S'<code\b[^>]*\sid="key"[^>]*>([^<]+)</code>',

@@ -1,6 +1,6 @@
 -module(ledger_account).
 -behaviour(zev_model).
--export([schema/0, create/2, sign_in/2, reset/3, change_password/3, current/2]).
+-export([schema/0, create/2, sign_in/2, reset/3, change_password/3, current/2, address/1]).
 
 schema() ->
     #{table => accounts, fields => #{
