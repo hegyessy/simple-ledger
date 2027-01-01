@@ -2,7 +2,7 @@
 -export([access/0, check/2, warn_if_closed/0]).
 
 %% Every code allowed here must survive the form's single-line, 128-character input.
--define(CODE, ~S"^[ -~]{16,128}\z").
+-define(CODE, ~S"^[!-~]{16,128}\z").
 
 %% Only `zev server` sets this flag, so a release is invite-only by default.
 -spec access() -> open | closed | {invite, Emails :: [binary()], Code :: binary()}.
@@ -10,7 +10,7 @@ access() ->
     case application:get_env(zev, development_server, false) of
         true -> open;
         _ ->
-            Code = string:trim(setting("SIGNUP_CODE")),
+            Code = setting("SIGNUP_CODE"),
             case {emails(setting("SIGNUP_EMAILS")), re:run(Code, ?CODE, [{capture, none}])} of
                 {[_ | _] = Emails, match} -> {invite, Emails, Code};
                 _ -> closed
@@ -21,7 +21,7 @@ access() ->
 warn_if_closed() ->
     case access() of
         closed -> logger:warning("Sign-up is closed. Set SIGNUP_EMAILS and a SIGNUP_CODE "
-                                 "of 16 to 128 plain characters.");
+                                 "of 16 to 128 letters, numbers or symbols, without spaces.");
         _ -> ok
     end.
 

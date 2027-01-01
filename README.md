@@ -58,7 +58,7 @@ Sign-up is open under `zev server` and invite-only everywhere else. A release ne
 
 - `APP_ORIGIN` is the exact address people open, such as `https://ledger.example.com`. A release won’t start without it.
 - `SIGNUP_EMAILS` lists the addresses that may register, separated by commas.
-- `SIGNUP_CODE` is a shared invitation code of 16 to 128 plain letters, numbers or symbols. Create one with `openssl rand -hex 16` and send it privately. The app never verifies email addresses, so the code is what stops a stranger from claiming a listed one.
+- `SIGNUP_CODE` is a shared invitation code of 16 to 128 plain letters, numbers or symbols, without spaces. Create one with `openssl rand -hex 16` and send it privately. The app never verifies email addresses, so the code is what stops a stranger from claiming a listed one.
 
 If either `SIGNUP_` setting is missing or the code doesn’t fit those limits, nobody can register and the log says why at startup. Restart the app after changing them. Removing an address doesn’t affect an existing account.
 
