@@ -1,7 +1,9 @@
 -module(ledger_signup).
 -export([invite_only/0, allowed/2]).
 
+%% The form and ledger_auth:field/2 must accept the longest code allowed here.
 -define(MIN_CODE_BYTES, 16).
+-define(MAX_CODE_BYTES, 128).
 
 %% Only `zev server` sets this flag, so a release is invite-only by default.
 -spec invite_only() -> boolean().
@@ -15,7 +17,8 @@ allowed(Email, Code) ->
         true -> invited(Email, Code, emails(setting("SIGNUP_EMAILS")), string:trim(setting("SIGNUP_CODE")))
     end.
 
-invited(Email, Code, [_ | _] = Emails, Expected) when byte_size(Expected) >= ?MIN_CODE_BYTES ->
+invited(Email, Code, [_ | _] = Emails, Expected)
+        when byte_size(Expected) >= ?MIN_CODE_BYTES, byte_size(Expected) =< ?MAX_CODE_BYTES ->
     Listed = case ledger_account:address(Email) of
         {ok, Address} -> lists:member(Address, Emails);
         _ -> false
@@ -23,8 +26,8 @@ invited(Email, Code, [_ | _] = Emails, Expected) when byte_size(Expected) >= ?MI
     Matches = crypto:hash_equals(digest(Expected), digest(string:trim(Code))),
     Listed and Matches;
 invited(_, _, _, _) ->
-    logger:warning("Sign-up is closed. Set SIGNUP_EMAILS and a SIGNUP_CODE of at least ~B characters.",
-                   [?MIN_CODE_BYTES]),
+    logger:warning("Sign-up is closed. Set SIGNUP_EMAILS and a SIGNUP_CODE of ~B to ~B bytes.",
+                   [?MIN_CODE_BYTES, ?MAX_CODE_BYTES]),
     false.
 
 emails(Text) ->

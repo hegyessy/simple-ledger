@@ -57,9 +57,9 @@ Opening or refreshing the ledger catches up missed dates using the server’s lo
 Sign-up is open under `zev server` and invite-only everywhere else. A release needs both of these environment variables. Keep them out of the repository.
 
 - `SIGNUP_EMAILS` lists the addresses that may register, separated by commas.
-- `SIGNUP_CODE` is a shared invitation code of at least 16 characters. Create one with `openssl rand -hex 16` and send it privately. The app never verifies email addresses, so the code is what stops a stranger from claiming a listed one.
+- `SIGNUP_CODE` is a shared invitation code of 16 to 128 plain letters, numbers or symbols. Create one with `openssl rand -hex 16` and send it privately. The app never verifies email addresses, so the code is what stops a stranger from claiming a listed one.
 
-If either is missing or the code is too short, nobody can register and the log says why. Restart the app after changing them. Removing an address doesn’t affect an existing account.
+If either is missing or the code is too short or too long, nobody can register and the log says why. Restart the app after changing them. Removing an address doesn’t affect an existing account.
 
 ## Local storage and recovery
 

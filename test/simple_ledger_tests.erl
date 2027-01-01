@@ -132,7 +132,8 @@ signup_test() ->
     [with_invites(Emails, Given, fun() ->
         ?assertNot(ledger_signup:allowed(~"you@ledger.test", unicode:characters_to_binary(Given)))
      end) || {Emails, Given} <- [{"", "test invitation code"}, {"you@ledger.test", ""},
-                                 {"you@ledger.test", "short"}]].
+                                 {"you@ledger.test", "short"},
+                                 {"you@ledger.test", lists:duplicate(129, $a)}]].
 
 with_invites(Emails, Code, Fun) ->
     Names = ["SIGNUP_EMAILS", "SIGNUP_CODE"],
@@ -217,6 +218,8 @@ wait_for_database(N) ->
 journey(C) ->
     Login = #{~"email" => ~"local@ledger.test", ~"password" => ~"test password"},
     {Register, C1} = zev_test:get(C, ~"/register"),
+    {#{status := 422}, Refused} = zev_test:submit(C1, zev_test:form(Register, ~"/register"), Login),
+    {#{status := 303, headers := #{~"location" := ~"/login"}}, _} = zev_test:get(Refused, ~"/"),
     {Created, C2} = zev_test:submit(C1, zev_test:form(Register, ~"/register"),
                                     Login#{~"code" => ~"test invitation code"}),
     ?assertNotEqual(zev_test:cookies(C1), zev_test:cookies(C2)),
