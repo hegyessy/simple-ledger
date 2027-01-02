@@ -25,17 +25,19 @@ case "$mount" in
     "" | "/ "* | *" tmpfs" | *" ramfs" | *" overlay") fail "No disk is attached at $data, so the ledger would not be kept." ;;
 esac
 
-# A new disk belongs to root. Hand it over, then give up root before running the app.
+# A new disk belongs to root. Hand it over, but leave a folder that is already someone's alone.
+# Then give up root before running the app.
 if [ "$(id -u)" = 0 ]; then
     # Shared folders can refuse this and still be writable. The check below decides.
-    chown app:app "$data" 2>/dev/null || true
+    [ "$(stat -c %u "$data")" != 0 ] || chown app:app "$data" 2>/dev/null || true
     exec setpriv --reuid=app --regid=app --init-groups --no-new-privs "$0"
 fi
-[ -w "$data" ] || fail "The disk at $data is not writable by user $(id -u)."
-# A ledger copied in from elsewhere can still belong to another user.
+{ [ -w "$data" ] && [ -x "$data" ]; } || fail "The disk at $data is not writable by user $(id -u)."
+# A ledger copied in from elsewhere can belong to another user, or be readable by everyone.
 for file in "$ZEV_DATABASE" "$ZEV_DATABASE-wal" "$ZEV_DATABASE-shm" "$ZEV_DATABASE-journal"; do
-    [ ! -e "$file" ] || { [ -r "$file" ] && [ -w "$file" ]; } ||
-        fail "User $(id -u) cannot read and write $file. As root, run: chown $(id -u):$(id -g) $file"
+    [ -e "$file" ] || continue
+    chmod 600 "$file" 2>/dev/null ||
+        fail "User $(id -u) must own $file. As root, run: chown $(id -u):$(id -g) $file"
 done
 
 cd /app

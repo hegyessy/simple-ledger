@@ -13,7 +13,7 @@
 
 priv/static/built
 **/*.beam
-**/*.db
+**/*.db*
 **/*.sqlite*
 **/.DS_Store
 **/.env*
