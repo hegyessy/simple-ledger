@@ -34,8 +34,9 @@ sign_in(Email, Fun) ->
     end.
 
 %% Clears past failures once the account holder has proved who they are.
--spec forget(Email :: binary()) -> ok.
-forget(Email) -> gen_server:cast(?MODULE, {forget, key(Email)}).
+%% Takes the stored address, which is already in its normal form.
+-spec forget(Address :: binary()) -> ok.
+forget(Address) -> gen_server:cast(?MODULE, {forget, digest(Address)}).
 
 %% Password hashing is slow on purpose, and continues after its process is
 %% killed. A separate worker holds the slot until it ends, even when the browser
@@ -66,11 +67,12 @@ request(Request) ->
     end.
 
 key(Email) ->
-    Address = case ledger_account:address(Email) of
-        {ok, Valid} -> Valid;
-        _ -> <<>>
-    end,
-    crypto:hash(sha256, Address).
+    case ledger_account:address(Email) of
+        {ok, Address} -> digest(Address);
+        _ -> digest(<<>>)
+    end.
+
+digest(Address) -> crypto:hash(sha256, Address).
 
 outcome({ok, _}) -> passed;
 outcome({error, wrong_login}) -> failed;

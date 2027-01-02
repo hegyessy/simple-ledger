@@ -187,7 +187,7 @@ guard_test() ->
 
         [Try(~"c@ledger.test", Wrong) || _ <- [1, 2, 3]],
         ?assertEqual({error, throttled}, Try(~"c@ledger.test", Right)),
-        ok = ledger_guard:forget(~"C@ledger.test"),
+        ok = ledger_guard:forget(~"c@ledger.test"),
         ?assertEqual({ok, signed_in}, Try(~"c@ledger.test", Right))
     after
         gen_server:stop(Guard)
@@ -284,7 +284,8 @@ account_flow() ->
     end.
 
 new_password_clears_count() ->
-    Email = ~"cleared@ledger.test",
+    %% Folding doubles the length of this address, past the limit for typed ones.
+    Email = <<(binary:copy(~"ŉ", 110))/binary, "@ledger.test">>,
     Block = fun() ->
         [ledger_guard:sign_in(Email, fun() -> {error, wrong_login} end) || _ <- lists:seq(1, 10)],
         ?assertEqual({error, throttled}, ledger_guard:sign_in(Email, fun() -> {ok, unreachable} end))
