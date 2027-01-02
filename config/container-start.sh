@@ -1,6 +1,8 @@
 #!/bin/sh
 # Checks the container's settings, updates the database, then starts the app.
 set -eu
+# Keep the ledger private when its folder is shared with the host.
+umask 077
 
 fail() {
     echo "simple_ledger: $1" >&2
@@ -12,6 +14,9 @@ fail() {
 # Linux silently uses UTC for an unknown time zone, which moves recurring dates.
 [ -z "${TZ:-}" ] || [ -f "/usr/share/zoneinfo/$TZ" ] || fail "TZ is not a known time zone: $TZ"
 
+# Follow links, so the checks below cover the file SQLite really writes.
+ZEV_DATABASE="$(realpath -m "$ZEV_DATABASE")"
+export ZEV_DATABASE
 data="$(dirname "$ZEV_DATABASE")"
 [ -d "$data" ] || fail "Attach a disk at $data."
 # Anything in memory or on the container's own filesystem is lost at the next deploy.
