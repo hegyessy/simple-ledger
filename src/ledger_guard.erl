@@ -35,14 +35,18 @@ run(Key, Fun) ->
         {ok, Ref} ->
             try Fun() of
                 Result ->
-                    ok = gen_server:call(?MODULE, {finish, Ref, outcome(Result)}),
+                    finish(Ref, outcome(Result)),
                     Result
             catch Class:Reason:Stack ->
-                ok = gen_server:call(?MODULE, {finish, Ref, failed}),
+                finish(Ref, failed),
                 erlang:raise(Class, Reason, Stack)
             end;
         Refused -> Refused
     end.
+
+%% Fun may already have saved a new password. A cast cannot fail, so its result
+%% always reaches the user, along with the new recovery key.
+finish(Ref, Outcome) -> gen_server:cast(?MODULE, {finish, Ref, Outcome}).
 
 outcome({ok, _}) -> passed;
 outcome({error, wrong_login}) -> failed;
@@ -51,39 +55,45 @@ outcome(_) -> unknown.
 init(Options) ->
     {ok, schedule_sweep(Options#{marks => #{}, running => #{}})}.
 
-handle_call({start, Key}, {Pid, _}, #{running := Running, slots := Slots} = State) ->
+handle_call({start, Key}, {Pid, _}, State) ->
     Now = now_ms(),
     case admit(Key, Now, State) of
-        ok when map_size(Running) < Slots ->
+        {ok, #{running := Running} = Ready} ->
             Ref = monitor(process, Pid),
-            {reply, {ok, Ref}, mark(Key, {Now, Ref}, State#{running := Running#{Ref => Key}})};
-        ok -> {reply, {error, busy}, State};
+            {reply, {ok, Ref}, mark(Key, {Now, Ref}, Ready#{running := Running#{Ref => Key}})};
         Refused -> {reply, Refused, State}
-    end;
-handle_call({finish, Ref, Outcome}, _, State) ->
-    demonitor(Ref, [flush]),
-    {reply, ok, settle(Ref, Outcome, State)}.
+    end.
 
+%% After a restart, late results carry references this process does not own.
+handle_cast({finish, Ref, Outcome}, #{running := Running} = State) when is_map_key(Ref, Running) ->
+    demonitor(Ref, [flush]),
+    {noreply, settle(Ref, Outcome, State)};
 handle_cast(_, State) -> {noreply, State}.
 
 handle_info({'DOWN', Ref, process, _, _}, State) -> {noreply, settle(Ref, failed, State)};
-handle_info(sweep, #{marks := Marks} = State) ->
-    Now = now_ms(),
-    Fresh = #{Key => Recent || Key := Times <- Marks, [_ | _] = Recent <- [recent(Times, Now, State)]},
-    {noreply, schedule_sweep(State#{marks := Fresh})};
+handle_info(sweep, State) -> {noreply, schedule_sweep(sweep(now_ms(), State))};
 handle_info(_, State) -> {noreply, State}.
 
-admit(none, _, _) -> ok;
-admit(Key, Now, #{marks := Marks, limit := Limit, max_keys := Max} = State) ->
-    case Marks of
-        #{Key := Times} ->
-            case length(recent(Times, Now, State)) < Limit of
-                true -> ok;
-                false -> {error, throttled}
-            end;
-        _ when map_size(Marks) < Max -> ok;
-        _ -> {error, busy}
+admit(Key, Now, #{marks := Marks, running := Running, limit := Limit, slots := Slots} = State) ->
+    case length(recent(maps:get(Key, Marks, []), Now, State)) < Limit of
+        false -> {error, throttled};
+        true when map_size(Running) >= Slots -> {error, busy};
+        true -> make_room(Key, Now, State)
     end.
+
+make_room(Key, Now, #{marks := Marks, max_keys := Max} = State) ->
+    case Key =:= none orelse is_map_key(Key, Marks) orelse map_size(Marks) < Max of
+        true -> {ok, State};
+        false ->
+            case sweep(Now, State) of
+                #{marks := Fresh} = Swept when map_size(Fresh) < Max -> {ok, Swept};
+                _ -> {error, busy}
+            end
+    end.
+
+sweep(Now, #{marks := Marks} = State) ->
+    State#{marks := #{Key => Recent || Key := Times <- Marks,
+                                       [_ | _] = Recent <- [recent(Times, Now, State)]}}.
 
 %% An attempt counts from the start, so parallel guesses cannot slip past the limit.
 mark(none, _, State) -> State;
@@ -92,17 +102,20 @@ mark(Key, {Now, _} = Mark, #{marks := Marks} = State) ->
 
 settle(Ref, Outcome, #{running := Running, marks := Marks} = State) ->
     case maps:take(Ref, Running) of
-        {Key, Rest} -> State#{running := Rest, marks := tally(Outcome, Key, Ref, Marks)};
+        {Key, Rest} when is_map_key(Key, Marks) ->
+            Times = [M || {_, Id} = M <- maps:get(Key, Marks), keep(Outcome, Id, Ref, Rest)],
+            State#{running := Rest, marks := case Times of
+                [] -> maps:remove(Key, Marks);
+                _ -> Marks#{Key := Times}
+            end};
+        {_, Rest} -> State#{running := Rest};
         error -> State
     end.
 
-tally(passed, Key, _, Marks) -> maps:remove(Key, Marks);
-tally(unknown, Key, Ref, Marks) when is_map_key(Key, Marks) ->
-    case lists:keydelete(Ref, 2, maps:get(Key, Marks)) of
-        [] -> maps:remove(Key, Marks);
-        Times -> Marks#{Key := Times}
-    end;
-tally(_, _, _, Marks) -> Marks.
+%% A correct password clears past failures, but not guesses still being checked.
+keep(passed, Id, _, Running) -> is_map_key(Id, Running);
+keep(unknown, Id, Ref, _) -> Id =/= Ref;
+keep(failed, _, _, _) -> true.
 
 recent(Times, Now, #{window_ms := Window}) -> [M || {At, _} = M <- Times, Now - At < Window].
 

@@ -185,6 +185,45 @@ guard_test() ->
         gen_server:stop(Guard)
     end.
 
+guard_overlap_test() ->
+    {ok, Guard} = ledger_guard:start_link(#{limit => 2}),
+    Parent = self(),
+    Slow = fun() -> Parent ! {checking, self()}, receive Result -> Result end end,
+    Wrong = fun() -> {error, wrong_login} end,
+    Try = fun(Fun) -> ledger_guard:sign_in(~"a@ledger.test", Fun) end,
+    Done = fun() -> receive {done, Result} -> Result after 1000 -> timeout end end,
+    [spawn(fun() -> Parent ! {done, Try(Slow)} end) || _ <- [1, 2]],
+    [A, B] = [receive {checking, P} -> P after 1000 -> error(expected_check) end || _ <- [1, 2]],
+    A ! {ok, signed_in},
+    ?assertEqual({ok, signed_in}, Done()),
+    B ! {error, wrong_login},
+    ?assertEqual({error, wrong_login}, Done()),
+    ?assertEqual({error, wrong_login}, Try(Wrong)),
+    ?assertEqual({error, throttled}, Try(Wrong)),
+
+    %% A saved password change is still reported if the guard stops midway.
+    ?assertEqual({ok, new_key}, ledger_guard:work(fun() -> gen_server:stop(Guard), {ok, new_key} end)),
+    {ok, First} = ledger_guard:start_link(#{}),
+    {ok, Second} = ledger_guard:work(fun() -> gen_server:stop(First), ledger_guard:start_link(#{}) end),
+    ?assertEqual({ok, still_up}, ledger_guard:work(fun() -> {ok, still_up} end)),
+    ?assertEqual(Second, whereis(ledger_guard)),
+    gen_server:stop(Second).
+
+guard_capacity_test() ->
+    {ok, Guard} = ledger_guard:start_link(#{max_keys => 1}),
+    Wrong = fun() -> {error, wrong_login} end,
+    try
+        ?assertEqual({error, wrong_login}, ledger_guard:sign_in(~"a@ledger.test", Wrong)),
+        ?assertEqual({error, busy}, ledger_guard:sign_in(~"b@ledger.test", Wrong)),
+        %% Age the entry. The next sweep is 15 minutes away, so admission must reclaim it.
+        sys:replace_state(Guard, fun(#{marks := Marks} = State) ->
+            State#{marks := #{K => [{At - 20 * 60_000, Ref} || {At, Ref} <- Times] || K := Times <- Marks}}
+        end),
+        ?assertEqual({error, wrong_login}, ledger_guard:sign_in(~"b@ledger.test", Wrong))
+    after
+        gen_server:stop(Guard)
+    end.
+
 account_flow_test_() -> {timeout, 15, fun account_flow/0}.
 
 account_flow() ->
