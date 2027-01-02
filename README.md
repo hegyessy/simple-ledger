@@ -66,7 +66,7 @@ If either `SIGNUP_` setting is missing or the code doesn’t fit those limits, n
 
 Ten wrong passwords for one email within 15 minutes block further sign-in attempts for it until the oldest is 15 minutes old. Unknown emails count the same way. Browsers already signed in keep working, and the recovery key still resets the password. A correct password clears the count, and so does a restart.
 
-At most two password checks run at once across the app, because each one is slow by design. Extra requests are asked to try again.
+At most two password checks run at once across the app, because each one is slow by design. Extra requests are asked to try again. If the limiter itself restarts, checks already running can briefly overlap with two new ones.
 
 ## Local storage and recovery
 

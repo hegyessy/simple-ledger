@@ -47,8 +47,9 @@ run(Key, Fun) ->
     end.
 
 %% Only admission is covered, so a failing Fun still crashes its own request.
+%% A timeout here could abandon a reservation the guard makes later.
 start(Key) ->
-    try gen_server:call(?MODULE, {start, Key})
+    try gen_server:call(?MODULE, {start, Key}, infinity)
     catch exit:_ -> {error, busy}
     end.
 
@@ -60,6 +61,8 @@ outcome({ok, _}) -> passed;
 outcome({error, wrong_login}) -> failed;
 outcome(_) -> unknown.
 
+%% A restart deliberately forgets counts and slots. Checks already running last
+%% a fraction of a second, so the brief overlap is not worth durable state.
 init(Options) ->
     {ok, schedule_sweep(Options#{marks => #{}, running => #{}, swept => never})}.
 
