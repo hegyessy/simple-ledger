@@ -40,4 +40,4 @@ database() ->
 children() ->
     ok = ledger_signup:warn_if_closed(),
     {zev_store, Options} = database(),
-    [zev_pool:child_spec(ledger_db, Options)].
+    [zev_pool:child_spec(ledger_db, Options), ledger_guard:child_spec()].

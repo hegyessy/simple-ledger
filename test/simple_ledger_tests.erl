@@ -155,6 +155,36 @@ with_invites(Emails, Code, Fun) ->
          end || {Name, Value} <- Saved]
     end.
 
+guard_test() ->
+    Wrong = fun() -> {error, wrong_login} end,
+    Right = fun() -> {ok, signed_in} end,
+    Try = fun(Email, Fun) -> ledger_guard:sign_in(Email, Fun) end,
+    {ok, Guard} = ledger_guard:start_link(#{limit => 3, window_ms => 300}),
+    try
+        %% A correct password clears the count, and a storage failure never adds to it.
+        [Try(~"a@ledger.test", F) || F <- [Wrong, Wrong, Right, Wrong, Wrong]],
+        ?assertEqual({error, closed}, Try(~"a@ledger.test", fun() -> {error, closed} end)),
+        ?assertEqual({error, wrong_login}, Try(~"a@ledger.test", Wrong)),
+        ?assertEqual({error, throttled}, Try(~" A@Ledger.test", Right)),
+        ?assertEqual({ok, signed_in}, Try(~"b@ledger.test", Right)),
+        ?assertEqual({ok, reset}, ledger_guard:work(fun() -> {ok, reset} end)),
+        timer:sleep(350),
+        ?assertEqual({ok, signed_in}, Try(~"a@ledger.test", Right)),
+
+        ?assertError(crashed, ledger_guard:work(fun() -> error(crashed) end)),
+        Parent = self(),
+        Hold = fun() -> Parent ! {holding, self()}, receive stop -> ok end end,
+        Workers = [spawn(fun() -> ledger_guard:work(Hold) end) || _ <- [1, 2]],
+        [receive {holding, W} -> ok after 1000 -> error(expected_slot) end || W <- Workers],
+        ?assertEqual({error, busy}, ledger_guard:work(Right)),
+        %% A killed request gives its slot back.
+        [begin M = monitor(process, W), exit(W, kill), receive {'DOWN', M, _, _, _} -> ok end end || W <- Workers],
+        timer:sleep(20),
+        ?assertEqual({ok, signed_in}, ledger_guard:work(Right))
+    after
+        gen_server:stop(Guard)
+    end.
+
 account_flow_test_() -> {timeout, 15, fun account_flow/0}.
 
 account_flow() ->
@@ -165,6 +195,7 @@ account_flow() ->
     ok = zev_store:migrate(Store),
     ok = zev_store:close(Store),
     {ok, Pool} = zev_pool:start_link(ledger_db, fun() -> Options#{database => File} end),
+    {ok, Guard} = ledger_guard:start_link(#{}),
     try
         wait_for_database(100),
         live_access_during_read(),
@@ -172,6 +203,7 @@ account_flow() ->
             zev_test:with_app(simple_ledger, #{}, fun journey/1)
         end)
     after
+        gen_server:stop(Guard),
         gen_server:stop(Pool),
         file:delete(File)
     end.
