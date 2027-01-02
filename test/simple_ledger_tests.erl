@@ -193,6 +193,13 @@ guard_test() ->
         gen_server:stop(Guard)
     end.
 
+wait_for_attempts(_, 0) -> error(attempt_timeout);
+wait_for_attempts(Guard, N) ->
+    case sys:get_state(Guard) of
+        #{attempts := Attempts} when map_size(Attempts) =:= 0 -> ok;
+        _ -> timer:sleep(10), wait_for_attempts(Guard, N - 1)
+    end.
+
 wait_for_slots(_, 0) -> error(slot_timeout);
 wait_for_slots(Guard, N) ->
     case sys:get_state(Guard) of
@@ -209,12 +216,20 @@ guard_overlap_test() ->
     Done = fun() -> receive {done, Result} -> Result after 1000 -> timeout end end,
     [spawn(fun() -> Parent ! {done, Try(Slow)} end) || _ <- [1, 2]],
     [A, B] = [receive {checking, P} -> P after 1000 -> error(expected_check) end || _ <- [1, 2]],
+    %% Two checks fill the limit, but neither has failed yet.
+    ?assertEqual({error, busy}, Try(Wrong)),
     A ! {ok, signed_in},
     ?assertEqual({ok, signed_in}, Done()),
     B ! {error, wrong_login},
     ?assertEqual({error, wrong_login}, Done()),
     ?assertEqual({error, wrong_login}, Try(Wrong)),
     ?assertEqual({error, throttled}, Try(Wrong)),
+
+    Dropped = [spawn(fun() -> ledger_guard:sign_in(~"d@ledger.test", Slow) end) || _ <- [1, 2]],
+    [receive {checking, D} -> exit(D, kill) after 1000 -> error(expected_check) end || D <- Dropped],
+    wait_for_attempts(Guard, 100),
+    ?assertEqual({error, wrong_login}, ledger_guard:sign_in(~"d@ledger.test", Wrong)),
+    ?assertEqual({error, wrong_login}, ledger_guard:sign_in(~"d@ledger.test", Wrong)),
 
     %% Results survive a guard that stops midway, and a new guard ignores late ones.
     ?assertEqual({ok, done}, ledger_guard:sign_in(~"b@ledger.test", fun() -> gen_server:stop(Guard), {ok, done} end)),
@@ -258,6 +273,7 @@ account_flow() ->
         wait_for_database(100),
         live_access_during_read(),
         abandoned_password_change(Guard),
+        new_password_clears_count(),
         with_invites("local@ledger.test", "test-invitation-code", fun() ->
             zev_test:with_app(simple_ledger, #{}, fun journey/1)
         end)
@@ -266,6 +282,25 @@ account_flow() ->
         gen_server:stop(Pool),
         file:delete(File)
     end.
+
+new_password_clears_count() ->
+    Email = ~"cleared@ledger.test",
+    Block = fun() ->
+        [ledger_guard:sign_in(Email, fun() -> {error, wrong_login} end) || _ <- lists:seq(1, 10)],
+        ?assertEqual({error, throttled}, ledger_guard:sign_in(Email, fun() -> {ok, unreachable} end))
+    end,
+    SignIn = fun(Password) ->
+        ledger_guard:sign_in(Email, fun() -> ledger_account:sign_in(Email, Password) end)
+    end,
+    Block(),
+    {ok, First, _} = ledger_account:create(Email, ~"test password"),
+    ?assertEqual({ok, First}, SignIn(~"test password")),
+    Block(),
+    {ok, Second, Key} = ledger_account:change_password(First, ~"test password", ~"second password"),
+    ?assertEqual({ok, Second}, SignIn(~"second password")),
+    Block(),
+    {ok, Third, _} = ledger_account:reset(Email, Key, ~"third password"),
+    ?assertEqual({ok, Third}, SignIn(~"third password")).
 
 %% A dropped request must not replace the password and recovery key unseen.
 abandoned_password_change(Guard) ->

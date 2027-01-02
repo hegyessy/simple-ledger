@@ -17,6 +17,7 @@ create(Email, Password) ->
         {ok, Row} ?= zev_pool:run(ledger_db, fun(Db) ->
             zev_store:create(Db, ?MODULE, Credentials#{email => Address})
         end),
+        ok = ledger_guard:forget(Address),
         {ok, identity(Row), Key}
     end.
 
@@ -69,12 +70,13 @@ change_password(Identity, Password, NewPassword) ->
         end
     end.
 
-replace(#{generation := Gen} = Row, Password) ->
+replace(#{generation := Gen, email := Address} = Row, Password) ->
     maybe
         {ok, Fields, Key} ?= credentials(Password),
         {ok, Updated} ?= zev_pool:run(ledger_db, fun(Db) ->
             zev_store:update(Db, Row, Fields#{generation => Gen + 1})
         end),
+        ok = ledger_guard:forget(Address),
         {ok, identity(Updated), Key}
     end.
 

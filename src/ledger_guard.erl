@@ -27,7 +27,7 @@ sign_in(Email, Fun) ->
                     gen_server:cast(?MODULE, {settle, Ref, outcome(Result)}),
                     Result
             catch Class:Reason:Stack ->
-                gen_server:cast(?MODULE, {settle, Ref, failed}),
+                gen_server:cast(?MODULE, {settle, Ref, unknown}),
                 erlang:raise(Class, Reason, Stack)
             end;
         Refused -> Refused
@@ -101,16 +101,20 @@ handle_cast({settle, Ref, Outcome}, State) -> {noreply, finish(Ref, Outcome, Sta
 handle_cast({forget, Key}, State) -> {noreply, prune(Key, passed, none, State)};
 handle_cast(_, State) -> {noreply, State}.
 
-handle_info({'DOWN', Ref, process, _, _}, State) -> {noreply, finish(Ref, failed, State)};
+%% A dropped request never learns whether its password was right, so it is no guess.
+handle_info({'DOWN', Ref, process, _, _}, State) -> {noreply, finish(Ref, unknown, State)};
 handle_info(sweep, State) -> {noreply, schedule_sweep(sweep(now_ms(), State))};
 handle_info(_, State) -> {noreply, State}.
 
-admit(Key, Now, #{marks := Marks, limit := Limit, max_keys := Max} = State) ->
+admit(Key, Now, #{marks := Marks, attempts := Attempts, limit := Limit, max_keys := Max} = State) ->
     case Marks of
         #{Key := Times} ->
-            case length(recent(Times, Now, State)) < Limit of
-                true -> {ok, State};
-                false -> {throttled, State}
+            Recent = recent(Times, Now, State),
+            Failed = [Ref || {_, Ref} <- Recent, not is_map_key(Ref, Attempts)],
+            if
+                length(Failed) >= Limit -> {throttled, State};
+                length(Recent) >= Limit -> {busy, State};
+                true -> {ok, State}
             end;
         _ when map_size(Marks) < Max -> {ok, State};
         _ -> reclaim(Now, State)

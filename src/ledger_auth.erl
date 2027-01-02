@@ -13,13 +13,7 @@ screen(Mode, Ctx) ->
             Result = case Mode of
                 login -> ledger_guard:sign_in(Email, fun() -> ledger_account:sign_in(Email, Password) end);
                 register -> create(Email, Password, field(~"code", Fields));
-                recover ->
-                    RecoveryKey = field(~"key", Fields),
-                    maybe
-                        {ok, _, _} = Reset ?= ledger_account:reset(Email, RecoveryKey, Password),
-                        ok = ledger_guard:forget(Email),
-                        Reset
-                    end
+                recover -> ledger_account:reset(Email, field(~"key", Fields), Password)
             end,
             case Result of
                 {ok, Identity} ->
