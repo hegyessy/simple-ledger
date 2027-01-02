@@ -155,6 +155,116 @@ with_invites(Emails, Code, Fun) ->
          end || {Name, Value} <- Saved]
     end.
 
+guard_test() ->
+    Wrong = fun() -> {error, wrong_login} end,
+    Right = fun() -> {ok, signed_in} end,
+    Try = fun(Email, Fun) -> ledger_guard:sign_in(Email, Fun) end,
+    {ok, Guard} = ledger_guard:start_link(#{limit => 3, window_ms => 300}),
+    try
+        %% A correct password clears the count, and a storage failure never adds to it.
+        [Try(~"a@ledger.test", F) || F <- [Wrong, Wrong, Right, Wrong, Wrong]],
+        ?assertEqual({error, closed}, Try(~"a@ledger.test", fun() -> {error, closed} end)),
+        ?assertEqual({error, wrong_login}, Try(~"a@ledger.test", Wrong)),
+        ?assertEqual({error, throttled}, Try(~" A@Ledger.test", Right)),
+        ?assertEqual({ok, signed_in}, Try(~"b@ledger.test", Right)),
+        timer:sleep(350),
+        ?assertEqual({ok, signed_in}, Try(~"a@ledger.test", Right)),
+
+        %% A check that outlasts the window still counts from when it fails.
+        Slow = fun() -> timer:sleep(350), Wrong() end,
+        [Try(~"slow@ledger.test", F) || F <- [Slow, Wrong, Wrong]],
+        ?assertEqual({error, throttled}, Try(~"slow@ledger.test", Right)),
+
+        ?assertError(crashed, Try(~"a@ledger.test", fun() -> error(crashed) end)),
+        Hash = fun() -> hash end,
+        Parent = self(),
+        Hold = fun() -> Parent ! {holding, self()}, receive stop -> ok end end,
+        Requests = [spawn(fun() -> ledger_guard:hash(Hold) end) || _ <- [1, 2]],
+        [Worker, Killed] = [receive {holding, W} -> W after 1000 -> error(expected_slot) end || _ <- Requests],
+        ?assertEqual({error, busy}, ledger_guard:hash(Hash)),
+        %% A dropped request keeps its slot until its work ends.
+        [begin M = monitor(process, P), exit(P, kill), receive {'DOWN', M, _, _, _} -> ok end end || P <- Requests],
+        ?assertEqual({error, busy}, ledger_guard:hash(Hash)),
+        Worker ! stop,
+        exit(Killed, kill),
+        wait_for_slots(Guard, 100),
+        ?assertEqual({ok, hash}, ledger_guard:hash(Hash)),
+
+        [Try(~"c@ledger.test", Wrong) || _ <- [1, 2, 3]],
+        ?assertEqual({error, throttled}, Try(~"c@ledger.test", Right)),
+        ok = ledger_guard:forget(~"c@ledger.test"),
+        ?assertEqual({ok, signed_in}, Try(~"c@ledger.test", Right))
+    after
+        gen_server:stop(Guard)
+    end.
+
+wait_for_attempts(_, 0) -> error(attempt_timeout);
+wait_for_attempts(Guard, N) ->
+    case sys:get_state(Guard) of
+        #{attempts := Attempts} when map_size(Attempts) =:= 0 -> ok;
+        _ -> timer:sleep(10), wait_for_attempts(Guard, N - 1)
+    end.
+
+wait_for_slots(_, 0) -> error(slot_timeout);
+wait_for_slots(Guard, N) ->
+    case sys:get_state(Guard) of
+        #{hashing := Hashing} when map_size(Hashing) =:= 0 -> ok;
+        _ -> timer:sleep(10), wait_for_slots(Guard, N - 1)
+    end.
+
+guard_overlap_test() ->
+    {ok, Guard} = ledger_guard:start_link(#{limit => 2}),
+    Parent = self(),
+    Slow = fun() -> Parent ! {checking, self()}, receive Result -> Result end end,
+    Wrong = fun() -> {error, wrong_login} end,
+    Try = fun(Fun) -> ledger_guard:sign_in(~"a@ledger.test", Fun) end,
+    Done = fun() -> receive {done, Result} -> Result after 1000 -> timeout end end,
+    [spawn(fun() -> Parent ! {done, Try(Slow)} end) || _ <- [1, 2]],
+    [A, B] = [receive {checking, P} -> P after 1000 -> error(expected_check) end || _ <- [1, 2]],
+    %% Two checks fill the limit, but neither has failed yet.
+    ?assertEqual({error, busy}, Try(Wrong)),
+    A ! {ok, signed_in},
+    ?assertEqual({ok, signed_in}, Done()),
+    B ! {error, wrong_login},
+    ?assertEqual({error, wrong_login}, Done()),
+    #{marks := Marks} = sys:get_state(Guard),
+    ?assertMatch([[{At, _}]] when is_integer(At), maps:values(Marks)),
+    ?assertEqual({error, wrong_login}, Try(Wrong)),
+    ?assertEqual({error, throttled}, Try(Wrong)),
+
+    Dropped = [spawn(fun() -> ledger_guard:sign_in(~"d@ledger.test", Slow) end) || _ <- [1, 2]],
+    [receive {checking, D} -> exit(D, kill) after 1000 -> error(expected_check) end || D <- Dropped],
+    wait_for_attempts(Guard, 100),
+    ?assertEqual({error, wrong_login}, ledger_guard:sign_in(~"d@ledger.test", Wrong)),
+    ?assertEqual({error, wrong_login}, ledger_guard:sign_in(~"d@ledger.test", Wrong)),
+
+    %% Results survive a guard that stops midway, and a new guard ignores late ones.
+    ?assertEqual({ok, done}, ledger_guard:sign_in(~"b@ledger.test", fun() -> gen_server:stop(Guard), {ok, done} end)),
+    {ok, First} = ledger_guard:start_link(#{}),
+    {ok, Second} = ledger_guard:sign_in(~"b@ledger.test", fun() -> gen_server:stop(First), ledger_guard:start_link(#{}) end),
+    ?assertEqual({ok, hash}, ledger_guard:hash(fun() -> hash end)),
+    ?assertEqual(Second, whereis(ledger_guard)),
+    gen_server:stop(Second),
+    ?assertEqual({error, busy}, ledger_guard:hash(fun() -> error(unreachable) end)).
+
+guard_capacity_test() ->
+    {ok, Guard} = ledger_guard:start_link(#{max_keys => 1}),
+    Wrong = fun() -> {error, wrong_login} end,
+    Later = fun(#{swept := Swept} = State) -> State#{swept := Swept - 1000} end,
+    try
+        ?assertEqual({error, wrong_login}, ledger_guard:sign_in(~"a@ledger.test", Wrong)),
+        ?assertEqual({error, busy}, ledger_guard:sign_in(~"b@ledger.test", Wrong)),
+        %% Age the entry. The next sweep is 15 minutes away, so admission must reclaim it, at most once a second.
+        sys:replace_state(Guard, fun(#{marks := Marks} = State) ->
+            State#{marks := #{K => [{At - 20 * 60_000, Ref} || {At, Ref} <- Times] || K := Times <- Marks}}
+        end),
+        ?assertEqual({error, busy}, ledger_guard:sign_in(~"b@ledger.test", Wrong)),
+        sys:replace_state(Guard, Later),
+        ?assertEqual({error, wrong_login}, ledger_guard:sign_in(~"b@ledger.test", Wrong))
+    after
+        gen_server:stop(Guard)
+    end.
+
 account_flow_test_() -> {timeout, 15, fun account_flow/0}.
 
 account_flow() ->
@@ -165,15 +275,62 @@ account_flow() ->
     ok = zev_store:migrate(Store),
     ok = zev_store:close(Store),
     {ok, Pool} = zev_pool:start_link(ledger_db, fun() -> Options#{database => File} end),
+    {ok, Guard} = ledger_guard:start_link(#{}),
     try
         wait_for_database(100),
         live_access_during_read(),
+        abandoned_password_change(Guard),
+        new_password_clears_count(),
         with_invites("local@ledger.test", "test-invitation-code", fun() ->
             zev_test:with_app(simple_ledger, #{}, fun journey/1)
         end)
     after
+        gen_server:stop(Guard),
         gen_server:stop(Pool),
         file:delete(File)
+    end.
+
+new_password_clears_count() ->
+    %% Folding doubles the length of this address, past the limit for typed ones.
+    Email = <<(binary:copy(~"ŉ", 110))/binary, "@ledger.test">>,
+    Block = fun() ->
+        [ledger_guard:sign_in(Email, fun() -> {error, wrong_login} end) || _ <- lists:seq(1, 10)],
+        ?assertEqual({error, throttled}, ledger_guard:sign_in(Email, fun() -> {ok, unreachable} end))
+    end,
+    SignIn = fun(Password) ->
+        ledger_guard:sign_in(Email, fun() -> ledger_account:sign_in(Email, Password) end)
+    end,
+    Block(),
+    {ok, First, _} = ledger_account:create(Email, ~"test password"),
+    ?assertEqual({ok, First}, SignIn(~"test password")),
+    Block(),
+    {ok, Second, Key} = ledger_account:change_password(First, ~"test password", ~"second password"),
+    ?assertEqual({ok, Second}, SignIn(~"second password")),
+    Block(),
+    {ok, Third, _} = ledger_account:reset(Email, Key, ~"third password"),
+    ?assertEqual({ok, Third}, SignIn(~"third password")).
+
+%% A dropped request must not replace the password and recovery key unseen.
+abandoned_password_change(Guard) ->
+    Email = ~"dropped@ledger.test",
+    {ok, Identity, _} = ledger_account:create(Email, ~"test password"),
+    %% Pausing the guard holds the request at its first hash until it is gone.
+    ok = sys:suspend(Guard),
+    {Request, Monitor} = spawn_monitor(fun() ->
+        ledger_account:change_password(Identity, ~"test password", ~"lost password")
+    end),
+    wait_for_call(Guard, 1000),
+    exit(Request, kill),
+    receive {'DOWN', Monitor, process, _, killed} -> ok after 1000 -> error(expected_exit) end,
+    ok = sys:resume(Guard),
+    wait_for_slots(Guard, 100),
+    ?assertEqual({ok, Identity}, ledger_account:sign_in(Email, ~"test password")).
+
+wait_for_call(_, 0) -> error(call_timeout);
+wait_for_call(Guard, N) ->
+    case process_info(Guard, message_queue_len) of
+        {message_queue_len, 0} -> timer:sleep(1), wait_for_call(Guard, N - 1);
+        _ -> ok
     end.
 
 live_access_during_read() ->

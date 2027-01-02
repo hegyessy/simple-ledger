@@ -11,7 +11,7 @@ screen(Mode, Ctx) ->
             Email = field(~"email", Fields),
             Password = field(~"password", Fields),
             Result = case Mode of
-                login -> ledger_account:sign_in(Email, Password);
+                login -> ledger_guard:sign_in(Email, fun() -> ledger_account:sign_in(Email, Password) end);
                 register -> create(Email, Password, field(~"code", Fields));
                 recover -> ledger_account:reset(Email, field(~"key", Fields), Password)
             end,
@@ -47,6 +47,8 @@ page(Ctx, Mode, Status, Data) ->
         invite => is_tuple(Access), closed => Access =:= closed}).
 
 message(wrong_login) -> {422, ~"The email or password is incorrect."};
+message(throttled) -> {429, ~"Too many attempts. Wait 15 minutes, or reset your password with your recovery key."};
+message(busy) -> {503, ~"The app is busy. Try again in a moment."};
 message(not_invited) -> {422, ~"Sign-up is by invitation only. Check your email and invitation code."};
 message(signup_closed) -> {503, ~"Sign-up is closed right now."};
 message(invalid_email) -> {422, ~"Enter a valid email address."};

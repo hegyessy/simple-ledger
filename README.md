@@ -62,6 +62,12 @@ Sign-up is open under `zev server` and invite-only everywhere else. A release ne
 
 If either `SIGNUP_` setting is missing or the code doesn’t fit those limits, nobody can register and the log says why at startup. Restart the app after changing them. Removing an address doesn’t affect an existing account.
 
+## Sign-in limits
+
+Ten wrong passwords for one email within 15 minutes block further sign-in attempts for it until the oldest is 15 minutes old. Unknown emails count the same way. Browsers already signed in keep working, and the recovery key still resets the password. A correct password, a new password or a restart clears the count.
+
+At most two password checks run at once across the app, because each one is slow by design. Extra requests are asked to try again. If the limiter itself restarts, checks already running can briefly overlap with two new ones.
+
 ## Local storage and recovery
 
 - The database is `data/ledger.sqlite3`. To choose another file, set `ZEV_DATABASE` to the same absolute path for setup and startup. Keep the database private. It contains balances, schedules, history, email addresses, salted password hashes and recovery key digests.

@@ -59,5 +59,6 @@ message(reached) -> {422, ~"Goal reached. Edit the goal to continue transfers."}
 message(last_bank) -> {422, ~"Keep at least one main account."};
 message(linked) -> {422, ~"Change or remove the recurring transfers from this account first."};
 message(wrong_password) -> {422, ~"Your current password is incorrect."};
+message(busy) -> {503, ~"The app is busy. Try again in a moment."};
 message(weak_password) -> {422, ~"Use at least 8 characters for your new password."};
 message(_) -> {503, ~"Storage is unavailable. Refresh and check your balance before trying again."}.

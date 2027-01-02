@@ -17,6 +17,7 @@ create(Email, Password) ->
         {ok, Row} ?= zev_pool:run(ledger_db, fun(Db) ->
             zev_store:create(Db, ?MODULE, Credentials#{email => Address})
         end),
+        ok = ledger_guard:forget(Address),
         {ok, identity(Row), Key}
     end.
 
@@ -37,11 +38,14 @@ sign_in(Email, Password) ->
         {ok, Row} ->
             case verify(Password, Row) of
                 true -> {ok, identity(Row)};
-                false -> {error, wrong_login}
+                false -> {error, wrong_login};
+                Busy -> Busy
             end;
         not_found ->
-            _ = derive(Password, <<0:128>>),
-            {error, wrong_login};
+            maybe
+                {ok, _} ?= derive(Password, <<0:128>>),
+                {error, wrong_login}
+            end;
         Error -> Error
     end.
 
@@ -61,16 +65,18 @@ change_password(Identity, Password, NewPassword) ->
         {ok, Row} ?= zev_pool:run(ledger_db, fun(Db) -> current(Db, Identity) end),
         case verify(Password, Row) of
             true -> replace(Row, NewPassword);
-            false -> {error, wrong_password}
+            false -> {error, wrong_password};
+            Busy -> Busy
         end
     end.
 
-replace(#{generation := Gen} = Row, Password) ->
+replace(#{generation := Gen, email := Address} = Row, Password) ->
     maybe
         {ok, Fields, Key} ?= credentials(Password),
         {ok, Updated} ?= zev_pool:run(ledger_db, fun(Db) ->
             zev_store:update(Db, Row, Fields#{generation => Gen + 1})
         end),
+        ok = ledger_guard:forget(Address),
         {ok, identity(Updated), Key}
     end.
 
@@ -102,23 +108,28 @@ credentials(Password) ->
          andalso string:length(Password) >= 8 andalso string:trim(Password) =/= <<>> of
         true ->
             Salt = crypto:strong_rand_bytes(16),
-            Hash = derive(Password, Salt),
-            Encoded = base64:encode(<<Salt/binary, Hash/binary>>),
-            Key = iolist_to_binary(lists:join($-, [binary:encode_hex(B)
-                 || <<B:4/binary>> <= crypto:strong_rand_bytes(16)])),
-            {ok, #{credential => <<"pbkdf2-sha256$600000$", Encoded/binary>>,
-                   recovery_hash => recovery_hash(Key)}, Key};
+            maybe
+                {ok, Hash} ?= derive(Password, Salt),
+                Encoded = base64:encode(<<Salt/binary, Hash/binary>>),
+                Key = iolist_to_binary(lists:join($-, [binary:encode_hex(B)
+                     || <<B:4/binary>> <= crypto:strong_rand_bytes(16)])),
+                {ok, #{credential => <<"pbkdf2-sha256$600000$", Encoded/binary>>,
+                       recovery_hash => recovery_hash(Key)}, Key}
+            end;
         false -> {error, weak_password}
     end.
 
 verify(Password, #{credential := <<"pbkdf2-sha256$600000$", Encoded/binary>>})
         when byte_size(Password) =< 512 ->
     <<Salt:16/binary, Expected:32/binary>> = base64:decode(Encoded),
-    crypto:hash_equals(Expected, derive(Password, Salt));
+    maybe
+        {ok, Hash} ?= derive(Password, Salt),
+        crypto:hash_equals(Expected, Hash)
+    end;
 verify(_, _) -> false.
 
 derive(Password, Salt) ->
-    crypto:pbkdf2_hmac(sha256, Password, Salt, 600000, 32).
+    ledger_guard:hash(fun() -> crypto:pbkdf2_hmac(sha256, Password, Salt, 600000, 32) end).
 
 recovery_hash(Key) ->
     Hex = << <<C>> || <<C>> <= Key, C =/= $-, C =/= $\s >>,
