@@ -179,10 +179,17 @@ guard_test() ->
         ?assertEqual({error, busy}, ledger_guard:work(Right)),
         %% A killed request gives its slot back.
         [begin M = monitor(process, W), exit(W, kill), receive {'DOWN', M, _, _, _} -> ok end end || W <- Workers],
-        timer:sleep(20),
+        wait_for_slots(Guard, 100),
         ?assertEqual({ok, signed_in}, ledger_guard:work(Right))
     after
         gen_server:stop(Guard)
+    end.
+
+wait_for_slots(_, 0) -> error(slot_timeout);
+wait_for_slots(Guard, N) ->
+    case sys:get_state(Guard) of
+        #{running := Running} when map_size(Running) =:= 0 -> ok;
+        _ -> timer:sleep(10), wait_for_slots(Guard, N - 1)
     end.
 
 guard_overlap_test() ->
@@ -207,18 +214,22 @@ guard_overlap_test() ->
     {ok, Second} = ledger_guard:work(fun() -> gen_server:stop(First), ledger_guard:start_link(#{}) end),
     ?assertEqual({ok, still_up}, ledger_guard:work(fun() -> {ok, still_up} end)),
     ?assertEqual(Second, whereis(ledger_guard)),
-    gen_server:stop(Second).
+    gen_server:stop(Second),
+    ?assertEqual({error, busy}, ledger_guard:work(fun() -> error(unreachable) end)).
 
 guard_capacity_test() ->
     {ok, Guard} = ledger_guard:start_link(#{max_keys => 1}),
     Wrong = fun() -> {error, wrong_login} end,
+    Later = fun(#{swept := Swept} = State) -> State#{swept := Swept - 1000} end,
     try
         ?assertEqual({error, wrong_login}, ledger_guard:sign_in(~"a@ledger.test", Wrong)),
         ?assertEqual({error, busy}, ledger_guard:sign_in(~"b@ledger.test", Wrong)),
-        %% Age the entry. The next sweep is 15 minutes away, so admission must reclaim it.
+        %% Age the entry. The next sweep is 15 minutes away, so admission must reclaim it, at most once a second.
         sys:replace_state(Guard, fun(#{marks := Marks} = State) ->
             State#{marks := #{K => [{At - 20 * 60_000, Ref} || {At, Ref} <- Times] || K := Times <- Marks}}
         end),
+        ?assertEqual({error, busy}, ledger_guard:sign_in(~"b@ledger.test", Wrong)),
+        sys:replace_state(Guard, Later),
         ?assertEqual({error, wrong_login}, ledger_guard:sign_in(~"b@ledger.test", Wrong))
     after
         gen_server:stop(Guard)

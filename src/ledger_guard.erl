@@ -3,11 +3,13 @@
 -export([child_spec/0, start_link/1, sign_in/2, work/1]).
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2]).
 
--define(DEFAULTS, #{limit => 10, window_ms => 15 * 60_000, slots => 2, max_keys => 50_000}).
+-define(DEFAULTS, #{limit => 10, window_ms => 15 * 60_000, slots => 2,
+                    max_keys => 50_000, reclaim_ms => 1000}).
 
 -type refusal() :: {error, throttled | busy}.
 -type options() :: #{limit => pos_integer(), window_ms => pos_integer(),
-                     slots => pos_integer(), max_keys => pos_integer()}.
+                     slots => pos_integer(), max_keys => pos_integer(),
+                     reclaim_ms => non_neg_integer()}.
 
 -spec child_spec() -> supervisor:child_spec().
 child_spec() -> #{id => ?MODULE, start => {?MODULE, start_link, [#{}]}}.
@@ -31,7 +33,7 @@ sign_in(Email, Fun) ->
 work(Fun) -> run(none, Fun).
 
 run(Key, Fun) ->
-    case gen_server:call(?MODULE, {start, Key}) of
+    case start(Key) of
         {ok, Ref} ->
             try Fun() of
                 Result ->
@@ -44,6 +46,12 @@ run(Key, Fun) ->
         Refused -> Refused
     end.
 
+%% Only admission is covered, so a failing Fun still crashes its own request.
+start(Key) ->
+    try gen_server:call(?MODULE, {start, Key})
+    catch exit:_ -> {error, busy}
+    end.
+
 %% Fun may already have saved a new password. A cast cannot fail, so its result
 %% always reaches the user, along with the new recovery key.
 finish(Ref, Outcome) -> gen_server:cast(?MODULE, {finish, Ref, Outcome}).
@@ -53,7 +61,7 @@ outcome({error, wrong_login}) -> failed;
 outcome(_) -> unknown.
 
 init(Options) ->
-    {ok, schedule_sweep(Options#{marks => #{}, running => #{}})}.
+    {ok, schedule_sweep(Options#{marks => #{}, running => #{}, swept => never})}.
 
 handle_call({start, Key}, {Pid, _}, State) ->
     Now = now_ms(),
@@ -61,7 +69,7 @@ handle_call({start, Key}, {Pid, _}, State) ->
         {ok, #{running := Running} = Ready} ->
             Ref = monitor(process, Pid),
             {reply, {ok, Ref}, mark(Key, {Now, Ref}, Ready#{running := Running#{Ref => Key}})};
-        Refused -> {reply, Refused, State}
+        {Reason, Next} -> {reply, {error, Reason}, Next}
     end.
 
 %% After a restart, late results carry references this process does not own.
@@ -76,23 +84,25 @@ handle_info(_, State) -> {noreply, State}.
 
 admit(Key, Now, #{marks := Marks, running := Running, limit := Limit, slots := Slots} = State) ->
     case length(recent(maps:get(Key, Marks, []), Now, State)) < Limit of
-        false -> {error, throttled};
-        true when map_size(Running) >= Slots -> {error, busy};
+        false -> {throttled, State};
+        true when map_size(Running) >= Slots -> {busy, State};
         true -> make_room(Key, Now, State)
     end.
 
-make_room(Key, Now, #{marks := Marks, max_keys := Max} = State) ->
+%% Sweeping reads every entry, so a full table may do it only once per interval.
+make_room(Key, Now, #{marks := Marks, max_keys := Max, swept := Swept, reclaim_ms := Interval} = State) ->
     case Key =:= none orelse is_map_key(Key, Marks) orelse map_size(Marks) < Max of
         true -> {ok, State};
+        false when is_integer(Swept), Now - Swept < Interval -> {busy, State};
         false ->
             case sweep(Now, State) of
-                #{marks := Fresh} = Swept when map_size(Fresh) < Max -> {ok, Swept};
-                _ -> {error, busy}
+                #{marks := Fresh} = Next when map_size(Fresh) < Max -> {ok, Next};
+                Next -> {busy, Next}
             end
     end.
 
 sweep(Now, #{marks := Marks} = State) ->
-    State#{marks := #{Key => Recent || Key := Times <- Marks,
+    State#{swept := Now, marks := #{Key => Recent || Key := Times <- Marks,
                                        [_ | _] = Recent <- [recent(Times, Now, State)]}}.
 
 %% An attempt counts from the start, so parallel guesses cannot slip past the limit.
