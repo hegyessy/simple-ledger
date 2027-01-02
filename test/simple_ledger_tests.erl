@@ -227,6 +227,8 @@ guard_overlap_test() ->
     ?assertEqual({ok, signed_in}, Done()),
     B ! {error, wrong_login},
     ?assertEqual({error, wrong_login}, Done()),
+    #{marks := Marks} = sys:get_state(Guard),
+    ?assertMatch([[{At, _}]] when is_integer(At), maps:values(Marks)),
     ?assertEqual({error, wrong_login}, Try(Wrong)),
     ?assertEqual({error, throttled}, Try(Wrong)),
 

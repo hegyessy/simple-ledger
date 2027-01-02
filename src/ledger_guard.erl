@@ -89,7 +89,7 @@ handle_call({attempt, Key}, {Pid, _}, State) ->
         {ok, #{marks := Marks, attempts := Attempts} = Ready} ->
             Ref = monitor(process, Pid),
             %% Counting from the start keeps parallel guesses within the limit.
-            Times = [{Now, Ref} | recent(maps:get(Key, Marks, []), Now, State)],
+            Times = [{pending, Ref} | recent(maps:get(Key, Marks, []), Now, State)],
             {reply, {ok, Ref}, Ready#{marks := Marks#{Key => Times}, attempts := Attempts#{Ref => Key}}};
         {Reason, Next} -> {reply, {error, Reason}, Next}
     end;
@@ -108,11 +108,11 @@ handle_info({'DOWN', Ref, process, _, _}, State) -> {noreply, finish(Ref, unknow
 handle_info(sweep, State) -> {noreply, schedule_sweep(sweep(now_ms(), State))};
 handle_info(_, State) -> {noreply, State}.
 
-admit(Key, Now, #{marks := Marks, attempts := Attempts, limit := Limit, max_keys := Max} = State) ->
+admit(Key, Now, #{marks := Marks, limit := Limit, max_keys := Max} = State) ->
     case Marks of
         #{Key := Times} ->
             Recent = recent(Times, Now, State),
-            Failed = [Ref || {_, Ref} <- Recent, not is_map_key(Ref, Attempts)],
+            Failed = [At || {At, _} <- Recent, At =/= pending],
             if
                 length(Failed) >= Limit -> {throttled, State};
                 length(Recent) >= Limit -> {busy, State};
@@ -147,21 +147,22 @@ finish(Ref, Outcome, #{attempts := Attempts, hashing := Hashing} = State) ->
         _ -> State
     end.
 
-%% The window runs from the failure, not from the start of the check.
-prune(Key, failed, Ref, #{marks := Marks} = State) ->
+prune(Key, Outcome, Ref, #{marks := Marks} = State) ->
     Others = lists:keydelete(Ref, 2, maps:get(Key, Marks, [])),
-    State#{marks := Marks#{Key => [{now_ms(), Ref} | Others]}};
-prune(Key, Outcome, Ref, #{attempts := Attempts, marks := Marks} = State) ->
-    case [M || {_, Id} = M <- maps:get(Key, Marks, []), keep(Outcome, Id, Ref, Attempts)] of
+    Times = case Outcome of
+        failed -> [{now_ms(), Ref} | Others];
+        unknown -> Others;
+        %% A correct password clears past failures, but not guesses still being checked.
+        passed -> [M || {pending, _} = M <- Others]
+    end,
+    case Times of
         [] -> State#{marks := maps:remove(Key, Marks)};
-        Times -> State#{marks := Marks#{Key => Times}}
+        _ -> State#{marks := Marks#{Key => Times}}
     end.
 
-%% A correct password clears past failures, but not guesses still being checked.
-keep(passed, Id, _, Attempts) -> is_map_key(Id, Attempts);
-keep(unknown, Id, Ref, _) -> Id =/= Ref.
-
-recent(Times, Now, #{window_ms := Window}) -> [M || {At, _} = M <- Times, Now - At < Window].
+%% The window runs from each failure. A pending check counts until it settles.
+recent(Times, Now, #{window_ms := Window}) ->
+    [M || {At, _} = M <- Times, At =:= pending orelse Now - At < Window].
 
 schedule_sweep(#{window_ms := Window} = State) ->
     _ = erlang:send_after(Window, self(), sweep),
