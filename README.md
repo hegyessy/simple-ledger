@@ -52,6 +52,25 @@ For every other Friday, choose **Every 2 weeks** and the first Friday. Weekly, m
 
 Opening or refreshing the ledger catches up missed dates using the server’s local calendar. Deposits precede transfers on the same day. Each posting, balance change and schedule advance commits together. Refresh a stale tab before editing. Individual balances are limited to ±$999,999,999.99. A schedule that would exceed the limit pauses until edited.
 
+## Run in a container
+
+The `Dockerfile` builds a Linux release. It works with Docker, or with `container` in place of `docker` on a Mac.
+
+```sh
+docker build --tag simple-ledger .
+docker volume create ledger-data
+SIGNUP_CODE="$(openssl rand -hex 16)"; echo "Invitation code: $SIGNUP_CODE"
+docker run --publish 127.0.0.1:8080:8080 --volume ledger-data:/app/data \
+  --env APP_ORIGIN=http://127.0.0.1:8080 --env TZ=America/Los_Angeles \
+  --env SIGNUP_EMAILS=you@example.com --env SIGNUP_CODE="$SIGNUP_CODE" simple-ledger
+```
+
+- The container creates or updates the database, then starts the app. It refuses to start without a disk at `/app/data`, because anything stored elsewhere is lost when the container is replaced.
+- It starts as root only to claim a new disk, then runs as the `app` user.
+- `TZ` decides when recurring amounts post. Without it, days change at midnight UTC.
+- `PORT` chooses the web port. Inside the container the app listens on every address (`BIND_IP=0.0.0.0`). Elsewhere it stays on `127.0.0.1`.
+- Use one container per disk. SQLite and the sign-in limits both expect a single running app.
+
 ## Invite-only sign-up
 
 Sign-up is open under `zev server` and invite-only everywhere else. A release needs these environment variables. Keep them out of the repository.

@@ -29,7 +29,8 @@ routes() ->
     ]).
 
 config() ->
-    #{static => #{include => [fun zev_live:assets/0]}, ip => {127, 0, 0, 1},
+    {ok, Ip} = inet:parse_address(os:getenv("BIND_IP", "127.0.0.1")),
+    #{static => #{include => [fun zev_live:assets/0]}, ip => Ip,
       sessions => #{store => memory, origin => development},
       views => #{layout => ~"layouts/site"}, error_handler => #{404 => ~"404"}}.
 

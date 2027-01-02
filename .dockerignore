@@ -1,0 +1,21 @@
+# Send only what the release needs, so a local ledger or secret stays out.
+*
+!.zev
+!assets
+!bin
+!config
+!priv
+!rebar.config
+!rebar.config.script
+!rebar.lock
+!src
+!tailwind.config
+
+priv/static/built
+**/*.beam
+**/*.db*
+**/*.sqlite*
+**/.DS_Store
+**/*.env*
+**/*.key
+**/*.pem
