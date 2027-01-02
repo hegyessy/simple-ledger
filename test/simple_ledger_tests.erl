@@ -167,25 +167,23 @@ guard_test() ->
         ?assertEqual({error, wrong_login}, Try(~"a@ledger.test", Wrong)),
         ?assertEqual({error, throttled}, Try(~" A@Ledger.test", Right)),
         ?assertEqual({ok, signed_in}, Try(~"b@ledger.test", Right)),
-        ?assertEqual({ok, reset}, ledger_guard:work(fun() -> {ok, reset} end)),
         timer:sleep(350),
         ?assertEqual({ok, signed_in}, Try(~"a@ledger.test", Right)),
 
-        ?assertError(crashed, ledger_guard:work(fun() -> error(crashed) end)),
+        ?assertError(crashed, Try(~"a@ledger.test", fun() -> error(crashed) end)),
+        Hash = fun() -> hash end,
         Parent = self(),
         Hold = fun() -> Parent ! {holding, self()}, receive stop -> ok end end,
-        Requests = [spawn(fun() -> ledger_guard:work(Hold) end) || _ <- [1, 2]],
+        Requests = [spawn(fun() -> ledger_guard:hash(Hold) end) || _ <- [1, 2]],
         [Worker, Killed] = [receive {holding, W} -> W after 1000 -> error(expected_slot) end || _ <- Requests],
-        ?assertEqual({error, busy}, ledger_guard:work(Right)),
+        ?assertEqual({error, busy}, ledger_guard:hash(Hash)),
         %% A dropped request keeps its slot until its work ends.
         [begin M = monitor(process, P), exit(P, kill), receive {'DOWN', M, _, _, _} -> ok end end || P <- Requests],
-        #{running := Held} = sys:get_state(Guard),
-        ?assertEqual(2, map_size(Held)),
-        ?assertEqual({error, busy}, ledger_guard:work(Right)),
+        ?assertEqual({error, busy}, ledger_guard:hash(Hash)),
         Worker ! stop,
         exit(Killed, kill),
         wait_for_slots(Guard, 100),
-        ?assertEqual({ok, signed_in}, ledger_guard:work(Right)),
+        ?assertEqual({ok, hash}, ledger_guard:hash(Hash)),
 
         [Try(~"c@ledger.test", Wrong) || _ <- [1, 2, 3]],
         ?assertEqual({error, throttled}, Try(~"c@ledger.test", Right)),
@@ -198,7 +196,7 @@ guard_test() ->
 wait_for_slots(_, 0) -> error(slot_timeout);
 wait_for_slots(Guard, N) ->
     case sys:get_state(Guard) of
-        #{running := Running} when map_size(Running) =:= 0 -> ok;
+        #{hashing := Hashing} when map_size(Hashing) =:= 0 -> ok;
         _ -> timer:sleep(10), wait_for_slots(Guard, N - 1)
     end.
 
@@ -218,14 +216,14 @@ guard_overlap_test() ->
     ?assertEqual({error, wrong_login}, Try(Wrong)),
     ?assertEqual({error, throttled}, Try(Wrong)),
 
-    %% A saved password change is still reported if the guard stops midway.
-    ?assertEqual({ok, new_key}, ledger_guard:work(fun() -> gen_server:stop(Guard), {ok, new_key} end)),
+    %% Results survive a guard that stops midway, and a new guard ignores late ones.
+    ?assertEqual({ok, done}, ledger_guard:sign_in(~"b@ledger.test", fun() -> gen_server:stop(Guard), {ok, done} end)),
     {ok, First} = ledger_guard:start_link(#{}),
-    {ok, Second} = ledger_guard:work(fun() -> gen_server:stop(First), ledger_guard:start_link(#{}) end),
-    ?assertEqual({ok, still_up}, ledger_guard:work(fun() -> {ok, still_up} end)),
+    {ok, Second} = ledger_guard:sign_in(~"b@ledger.test", fun() -> gen_server:stop(First), ledger_guard:start_link(#{}) end),
+    ?assertEqual({ok, hash}, ledger_guard:hash(fun() -> hash end)),
     ?assertEqual(Second, whereis(ledger_guard)),
     gen_server:stop(Second),
-    ?assertEqual({error, busy}, ledger_guard:work(fun() -> error(unreachable) end)).
+    ?assertEqual({error, busy}, ledger_guard:hash(fun() -> error(unreachable) end)).
 
 guard_capacity_test() ->
     {ok, Guard} = ledger_guard:start_link(#{max_keys => 1}),
@@ -259,6 +257,7 @@ account_flow() ->
     try
         wait_for_database(100),
         live_access_during_read(),
+        abandoned_password_change(Guard),
         with_invites("local@ledger.test", "test-invitation-code", fun() ->
             zev_test:with_app(simple_ledger, #{}, fun journey/1)
         end)
@@ -266,6 +265,23 @@ account_flow() ->
         gen_server:stop(Guard),
         gen_server:stop(Pool),
         file:delete(File)
+    end.
+
+%% A dropped request must not replace the password and recovery key unseen.
+abandoned_password_change(Guard) ->
+    Email = ~"dropped@ledger.test",
+    {ok, Identity, _} = ledger_account:create(Email, ~"test password"),
+    Request = spawn(fun() -> ledger_account:change_password(Identity, ~"test password", ~"lost password") end),
+    wait_for_hash(Guard, 1000),
+    exit(Request, kill),
+    wait_for_slots(Guard, 100),
+    ?assertEqual({ok, Identity}, ledger_account:sign_in(Email, ~"test password")).
+
+wait_for_hash(_, 0) -> error(hash_timeout);
+wait_for_hash(Guard, N) ->
+    case sys:get_state(Guard) of
+        #{hashing := Hashing} when map_size(Hashing) > 0 -> ok;
+        _ -> timer:sleep(1), wait_for_hash(Guard, N - 1)
     end.
 
 live_access_during_read() ->

@@ -15,13 +15,11 @@ screen(Mode, Ctx) ->
                 register -> create(Email, Password, field(~"code", Fields));
                 recover ->
                     RecoveryKey = field(~"key", Fields),
-                    ledger_guard:work(fun() ->
-                        maybe
-                            {ok, _, _} = Reset ?= ledger_account:reset(Email, RecoveryKey, Password),
-                            ok = ledger_guard:forget(Email),
-                            Reset
-                        end
-                    end)
+                    maybe
+                        {ok, _, _} = Reset ?= ledger_account:reset(Email, RecoveryKey, Password),
+                        ok = ledger_guard:forget(Email),
+                        Reset
+                    end
             end,
             case Result of
                 {ok, Identity} ->
@@ -39,7 +37,7 @@ screen(Mode, Ctx) ->
 create(Email, Password, Code) ->
     maybe
         ok ?= ledger_signup:check(Email, Code),
-        ledger_guard:work(fun() -> ledger_account:create(Email, Password) end)
+        ledger_account:create(Email, Password)
     end.
 
 field(Name, Fields) ->
@@ -66,10 +64,8 @@ message(wrong_key) -> {422, ~"The email or recovery key is incorrect."};
 message(_) -> {503, ~"Couldn’t access your account. Please try again."}.
 
 password(#{state := #{form := Fields}} = Ctx) ->
-    Result = ledger_guard:work(fun() ->
-        ledger_account:change_password(zev_session:get(identity, Ctx, undefined),
-            field(~"current", Fields), field(~"password", Fields))
-    end),
+    Result = ledger_account:change_password(zev_session:get(identity, Ctx, undefined),
+        field(~"current", Fields), field(~"password", Fields)),
     case {Result, maps:get(~"response", Fields, undefined)} of
         {{ok, Identity, Key}, ~"page"} ->
             with_key(Identity, Key, zev_http:redirect(~"/recovery-key"));
