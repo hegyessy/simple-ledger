@@ -14,15 +14,24 @@ fail() {
 
 data="$(dirname "$ZEV_DATABASE")"
 [ -d "$data" ] || fail "Attach a disk at $data."
-# Anything on the container's own filesystem is lost at the next deploy.
-[ "$(stat -c %d "$data")" != "$(stat -c %d /)" ] || fail "No disk is attached at $data, so the ledger would not be kept."
+# Anything in memory or on the container's own filesystem is lost at the next deploy.
+mount="$(findmnt --noheadings --raw --output TARGET,FSTYPE --target "$data" | tail -n 1)"
+case "$mount" in
+    "" | "/ "* | *" tmpfs" | *" ramfs" | *" overlay") fail "No disk is attached at $data, so the ledger would not be kept." ;;
+esac
 
 # A new disk belongs to root. Hand it over, then give up root before running the app.
 if [ "$(id -u)" = 0 ]; then
-    chown app:app "$data"
+    # Shared folders can refuse this and still be writable. The check below decides.
+    chown app:app "$data" 2>/dev/null || true
     exec setpriv --reuid=app --regid=app --init-groups --no-new-privs "$0"
 fi
 [ -w "$data" ] || fail "The disk at $data is not writable by user $(id -u)."
+# A ledger copied in from elsewhere can still belong to another user.
+for file in "$ZEV_DATABASE" "$ZEV_DATABASE-wal" "$ZEV_DATABASE-shm" "$ZEV_DATABASE-journal"; do
+    [ ! -e "$file" ] || { [ -r "$file" ] && [ -w "$file" ]; } ||
+        fail "User $(id -u) cannot read and write $file. As root, run: chown $(id -u):$(id -g) $file"
+done
 
 cd /app
 # Runs the packaged code without starting the app. It changes nothing when the schema is current.
