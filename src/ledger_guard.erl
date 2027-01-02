@@ -1,6 +1,6 @@
 -module(ledger_guard).
 -behaviour(gen_server).
--export([child_spec/0, start_link/1, sign_in/2, work/1]).
+-export([child_spec/0, start_link/1, sign_in/2, work/1, forget/1]).
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2]).
 
 -define(DEFAULTS, #{limit => 10, window_ms => 15 * 60_000, slots => 2,
@@ -20,30 +20,52 @@ start_link(Options) ->
 
 %% Unknown addresses count too, so a refusal never reveals who has an account.
 -spec sign_in(Email :: binary(), fun(() -> Result)) -> Result | refusal().
-sign_in(Email, Fun) ->
+sign_in(Email, Fun) -> run(key(Email), Fun).
+
+%% Clears past failures once the account holder has proved who they are.
+-spec forget(Email :: binary()) -> ok.
+forget(Email) -> gen_server:cast(?MODULE, {forget, key(Email)}).
+
+key(Email) ->
     Address = case ledger_account:address(Email) of
         {ok, Valid} -> Valid;
         _ -> <<>>
     end,
-    run({email, crypto:hash(sha256, Address)}, Fun).
+    {email, crypto:hash(sha256, Address)}.
 
 %% Password hashing is slow on purpose. Sharing a few slots keeps it from
 %% starving the rest of the app.
 -spec work(fun(() -> Result)) -> Result | refusal().
 work(Fun) -> run(none, Fun).
 
+%% Hashing continues after its process is killed. A separate worker keeps the
+%% slot until the work is done, even when the browser disconnects.
 run(Key, Fun) ->
+    Caller = self(),
+    Tag = make_ref(),
+    {_, Monitor} = spawn_monitor(fun() -> Caller ! {Tag, attempt(Key, Fun)} end),
+    receive
+        {Tag, Reply} ->
+            demonitor(Monitor, [flush]),
+            case Reply of
+                {result, Result} -> Result;
+                {raised, Class, Reason, Stack} -> erlang:raise(Class, Reason, Stack)
+            end;
+        {'DOWN', Monitor, process, _, Reason} -> exit(Reason)
+    end.
+
+attempt(Key, Fun) ->
     case start(Key) of
         {ok, Ref} ->
             try Fun() of
                 Result ->
                     finish(Ref, outcome(Result)),
-                    Result
+                    {result, Result}
             catch Class:Reason:Stack ->
                 finish(Ref, failed),
-                erlang:raise(Class, Reason, Stack)
+                {raised, Class, Reason, Stack}
             end;
-        Refused -> Refused
+        Refused -> {result, Refused}
     end.
 
 %% Only admission is covered, so a failing Fun still crashes its own request.
@@ -79,6 +101,7 @@ handle_call({start, Key}, {Pid, _}, State) ->
 handle_cast({finish, Ref, Outcome}, #{running := Running} = State) when is_map_key(Ref, Running) ->
     demonitor(Ref, [flush]),
     {noreply, settle(Ref, Outcome, State)};
+handle_cast({forget, Key}, State) -> {noreply, prune(Key, passed, none, State)};
 handle_cast(_, State) -> {noreply, State}.
 
 handle_info({'DOWN', Ref, process, _, _}, State) -> {noreply, settle(Ref, failed, State)};
@@ -113,16 +136,16 @@ mark(none, _, State) -> State;
 mark(Key, {Now, _} = Mark, #{marks := Marks} = State) ->
     State#{marks := Marks#{Key => [Mark | recent(maps:get(Key, Marks, []), Now, State)]}}.
 
-settle(Ref, Outcome, #{running := Running, marks := Marks} = State) ->
+settle(Ref, Outcome, #{running := Running} = State) ->
     case maps:take(Ref, Running) of
-        {Key, Rest} when is_map_key(Key, Marks) ->
-            Times = [M || {_, Id} = M <- maps:get(Key, Marks), keep(Outcome, Id, Ref, Rest)],
-            State#{running := Rest, marks := case Times of
-                [] -> maps:remove(Key, Marks);
-                _ -> Marks#{Key := Times}
-            end};
-        {_, Rest} -> State#{running := Rest};
+        {Key, Rest} -> prune(Key, Outcome, Ref, State#{running := Rest});
         error -> State
+    end.
+
+prune(Key, Outcome, Ref, #{running := Running, marks := Marks} = State) ->
+    case [M || {_, Id} = M <- maps:get(Key, Marks, []), keep(Outcome, Id, Ref, Running)] of
+        [] -> State#{marks := maps:remove(Key, Marks)};
+        Times -> State#{marks := Marks#{Key => Times}}
     end.
 
 %% A correct password clears past failures, but not guesses still being checked.

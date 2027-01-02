@@ -174,13 +174,23 @@ guard_test() ->
         ?assertError(crashed, ledger_guard:work(fun() -> error(crashed) end)),
         Parent = self(),
         Hold = fun() -> Parent ! {holding, self()}, receive stop -> ok end end,
-        Workers = [spawn(fun() -> ledger_guard:work(Hold) end) || _ <- [1, 2]],
-        [receive {holding, W} -> ok after 1000 -> error(expected_slot) end || W <- Workers],
+        Requests = [spawn(fun() -> ledger_guard:work(Hold) end) || _ <- [1, 2]],
+        [Worker, Killed] = [receive {holding, W} -> W after 1000 -> error(expected_slot) end || _ <- Requests],
         ?assertEqual({error, busy}, ledger_guard:work(Right)),
-        %% A killed request gives its slot back.
-        [begin M = monitor(process, W), exit(W, kill), receive {'DOWN', M, _, _, _} -> ok end end || W <- Workers],
+        %% A dropped request keeps its slot until its work ends.
+        [begin M = monitor(process, P), exit(P, kill), receive {'DOWN', M, _, _, _} -> ok end end || P <- Requests],
+        #{running := Held} = sys:get_state(Guard),
+        ?assertEqual(2, map_size(Held)),
+        ?assertEqual({error, busy}, ledger_guard:work(Right)),
+        Worker ! stop,
+        exit(Killed, kill),
         wait_for_slots(Guard, 100),
-        ?assertEqual({ok, signed_in}, ledger_guard:work(Right))
+        ?assertEqual({ok, signed_in}, ledger_guard:work(Right)),
+
+        [Try(~"c@ledger.test", Wrong) || _ <- [1, 2, 3]],
+        ?assertEqual({error, throttled}, Try(~"c@ledger.test", Right)),
+        ok = ledger_guard:forget(~"C@ledger.test"),
+        ?assertEqual({ok, signed_in}, Try(~"c@ledger.test", Right))
     after
         gen_server:stop(Guard)
     end.

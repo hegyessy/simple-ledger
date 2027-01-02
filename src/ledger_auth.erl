@@ -15,7 +15,13 @@ screen(Mode, Ctx) ->
                 register -> create(Email, Password, field(~"code", Fields));
                 recover ->
                     RecoveryKey = field(~"key", Fields),
-                    ledger_guard:work(fun() -> ledger_account:reset(Email, RecoveryKey, Password) end)
+                    ledger_guard:work(fun() ->
+                        maybe
+                            {ok, _, _} = Reset ?= ledger_account:reset(Email, RecoveryKey, Password),
+                            ok = ledger_guard:forget(Email),
+                            Reset
+                        end
+                    end)
             end,
             case Result of
                 {ok, Identity} ->
