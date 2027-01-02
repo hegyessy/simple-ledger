@@ -147,6 +147,10 @@ finish(Ref, Outcome, #{attempts := Attempts, hashing := Hashing} = State) ->
         _ -> State
     end.
 
+%% The window runs from the failure, not from the start of the check.
+prune(Key, failed, Ref, #{marks := Marks} = State) ->
+    Others = lists:keydelete(Ref, 2, maps:get(Key, Marks, [])),
+    State#{marks := Marks#{Key => [{now_ms(), Ref} | Others]}};
 prune(Key, Outcome, Ref, #{attempts := Attempts, marks := Marks} = State) ->
     case [M || {_, Id} = M <- maps:get(Key, Marks, []), keep(Outcome, Id, Ref, Attempts)] of
         [] -> State#{marks := maps:remove(Key, Marks)};
@@ -155,8 +159,7 @@ prune(Key, Outcome, Ref, #{attempts := Attempts, marks := Marks} = State) ->
 
 %% A correct password clears past failures, but not guesses still being checked.
 keep(passed, Id, _, Attempts) -> is_map_key(Id, Attempts);
-keep(unknown, Id, Ref, _) -> Id =/= Ref;
-keep(failed, _, _, _) -> true.
+keep(unknown, Id, Ref, _) -> Id =/= Ref.
 
 recent(Times, Now, #{window_ms := Window}) -> [M || {At, _} = M <- Times, Now - At < Window].
 

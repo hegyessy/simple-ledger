@@ -170,6 +170,11 @@ guard_test() ->
         timer:sleep(350),
         ?assertEqual({ok, signed_in}, Try(~"a@ledger.test", Right)),
 
+        %% A check that outlasts the window still counts from when it fails.
+        Slow = fun() -> timer:sleep(350), Wrong() end,
+        [Try(~"slow@ledger.test", F) || F <- [Slow, Wrong, Wrong]],
+        ?assertEqual({error, throttled}, Try(~"slow@ledger.test", Right)),
+
         ?assertError(crashed, Try(~"a@ledger.test", fun() -> error(crashed) end)),
         Hash = fun() -> hash end,
         Parent = self(),
@@ -307,17 +312,23 @@ new_password_clears_count() ->
 abandoned_password_change(Guard) ->
     Email = ~"dropped@ledger.test",
     {ok, Identity, _} = ledger_account:create(Email, ~"test password"),
-    Request = spawn(fun() -> ledger_account:change_password(Identity, ~"test password", ~"lost password") end),
-    wait_for_hash(Guard, 1000),
+    %% Pausing the guard holds the request at its first hash until it is gone.
+    ok = sys:suspend(Guard),
+    {Request, Monitor} = spawn_monitor(fun() ->
+        ledger_account:change_password(Identity, ~"test password", ~"lost password")
+    end),
+    wait_for_call(Guard, 1000),
     exit(Request, kill),
+    receive {'DOWN', Monitor, process, _, killed} -> ok after 1000 -> error(expected_exit) end,
+    ok = sys:resume(Guard),
     wait_for_slots(Guard, 100),
     ?assertEqual({ok, Identity}, ledger_account:sign_in(Email, ~"test password")).
 
-wait_for_hash(_, 0) -> error(hash_timeout);
-wait_for_hash(Guard, N) ->
-    case sys:get_state(Guard) of
-        #{hashing := Hashing} when map_size(Hashing) > 0 -> ok;
-        _ -> timer:sleep(1), wait_for_hash(Guard, N - 1)
+wait_for_call(_, 0) -> error(call_timeout);
+wait_for_call(Guard, N) ->
+    case process_info(Guard, message_queue_len) of
+        {message_queue_len, 0} -> timer:sleep(1), wait_for_call(Guard, N - 1);
+        _ -> ok
     end.
 
 live_access_during_read() ->
