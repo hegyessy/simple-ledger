@@ -16,6 +16,6 @@ priv/static/built
 **/*.db*
 **/*.sqlite*
 **/.DS_Store
-**/.env*
+**/*.env*
 **/*.key
 **/*.pem
