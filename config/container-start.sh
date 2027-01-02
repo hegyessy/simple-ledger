@@ -12,7 +12,7 @@ fail() {
 [ -n "${APP_ORIGIN:-}" ] || fail "Set APP_ORIGIN to the address people open, such as https://ledger.example.com."
 
 # Linux silently uses UTC for an unknown time zone, which moves recurring dates.
-[ -z "${TZ:-}" ] || [ -f "/usr/share/zoneinfo/$TZ" ] || fail "TZ is not a known time zone: $TZ"
+[ -z "${TZ:-}" ] || [ "$(head -c 4 "/usr/share/zoneinfo/$TZ" 2>/dev/null)" = TZif ] || fail "TZ is not a known time zone: $TZ"
 
 # Follow links, so the checks below cover the file SQLite really writes.
 ZEV_DATABASE="$(realpath -m "$ZEV_DATABASE")"
@@ -22,7 +22,7 @@ data="$(dirname "$ZEV_DATABASE")"
 # Anything in memory or on the container's own filesystem is lost at the next deploy.
 mount="$(findmnt --noheadings --raw --output TARGET,FSTYPE --target "$data" | tail -n 1)"
 case "$mount" in
-    "" | "/ "* | *" tmpfs" | *" ramfs" | *" overlay") fail "No disk is attached at $data, so the ledger would not be kept." ;;
+    "" | "/ "* | *" tmpfs" | *" ramfs") fail "No disk is attached at $data, so the ledger would not be kept." ;;
 esac
 
 # A new disk belongs to root and is empty. Hand it over, but leave a folder already in use alone.
